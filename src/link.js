@@ -1,4 +1,4 @@
-// Finds the other Walkie on the home network and keeps one WebSocket open to it.
+// Finds the other HomeChat on the home network and keeps one WebSocket open to it.
 //  - Discovery: every 2s each app shouts a small UDP broadcast "I'm here" on the LAN.
 //  - Connection: the app with the smaller id dials the other (or anyone can dial a manually entered address).
 //  - If two connections ever exist at once, both sides keep the one dialed by the smaller id.
@@ -7,7 +7,7 @@ const os = require('os');
 const { EventEmitter } = require('events');
 const { WebSocketServer, WebSocket } = require('ws');
 
-const WS_PORT = Number(process.env.WALKIE_PORT) || 47810;
+const WS_PORT = Number(process.env.HOMECHAT_PORT) || 47810;
 const UDP_PORT = 47811;
 
 function broadcastAddrs() {
@@ -64,16 +64,16 @@ class Link extends EventEmitter {
   }
 
   _beacon() {
-    const msg = Buffer.from(JSON.stringify({ app: 'walkie', v: 1, id: this.me.id, channel: this.me.channel, port: WS_PORT }));
+    const msg = Buffer.from(JSON.stringify({ app: 'homechat', v: 1, id: this.me.id, channel: this.me.channel, port: WS_PORT }));
     for (const addr of broadcastAddrs()) this.udp.send(msg, UDP_PORT, addr, () => {});
   }
 
   _onBeacon(buf, rinfo) {
     let m;
     try { m = JSON.parse(buf.toString()); } catch { return; }
-    if (m.app !== 'walkie' || m.id === this.me.id || m.channel !== this.me.channel) return;
+    if (!['homechat', 'walkie'].includes(m.app) || m.id === this.me.id || m.channel !== this.me.channel) return;
     this.lastPeerHost = rinfo.address;
-    if (process.env.WALKIE_DEBUG) console.log('[walkie] beacon from', rinfo.address, m.port);
+    if (process.env.HOMECHAT_DEBUG) console.log('[homechat] beacon from', rinfo.address, m.port);
     if (!this.connected && this.me.id < m.id) this._dial(rinfo.address, m.port);
   }
 

@@ -1,7 +1,7 @@
 {
-  "name": "walkie",
-  "productName": "Walkie",
-  "version": "1.1.0",
+  "name": "homechat",
+  "productName": "HomeChat",
+  "version": "1.2.0",
   "description": "Meeting-aware push-to-talk walkie-talkie for two people on the same home network",
   "main": "src/main.js",
   "scripts": {
@@ -11,8 +11,8 @@
     "dist:win": "electron-builder --win"
   },
   "build": {
-    "appId": "home.walkie.app",
-    "productName": "Walkie",
+    "appId": "home.homechat.app",
+    "productName": "HomeChat",
     "files": [
       "src/**/*",
       "package.json"
@@ -34,7 +34,7 @@
         }
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Walkie uses your microphone while you hold the talk button."
+        "NSMicrophoneUsageDescription": "HomeChat uses your microphone while you hold the talk button."
       },
       "identity": "-",
       "hardenedRuntime": false

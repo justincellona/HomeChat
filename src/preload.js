@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('walkie', {
+contextBridge.exposeInMainWorld('homechat', {
   getState: () => ipcRenderer.invoke('get-state'),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   onPeerConnected: (cb) => ipcRenderer.on('peer-connected', (_e, d) => cb(d)),

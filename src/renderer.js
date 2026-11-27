@@ -43,22 +43,22 @@ function resetPc() {
 function newPc() {
   resetPc();
   pc = new RTCPeerConnection({ iceServers: [] }); // same LAN, no servers needed
-  pc.onicecandidate = (e) => { if (e.candidate) walkie.signal({ candidate: e.candidate.toJSON() }); };
+  pc.onicecandidate = (e) => { if (e.candidate) homechat.signal({ candidate: e.candidate.toJSON() }); };
   pc.ontrack = (e) => { $('remote').srcObject = e.streams[0] || new MediaStream([e.track]); };
-  pc.onconnectionstatechange = () => { console.log('[walkie] audio link', pc.connectionState); render(); };
+  pc.onconnectionstatechange = () => { console.log('[homechat] audio link', pc.connectionState); render(); };
   return pc;
 }
-walkie.onPeerConnected(async ({ iAmOfferer }) => {
+homechat.onPeerConnected(async ({ iAmOfferer }) => {
   if (!iAmOfferer) return resetPc(); // wait for their offer
   newPc();
   const tr = pc.addTransceiver('audio', { direction: 'sendrecv' });
   sender = tr.sender;
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  walkie.signal({ sdp: pc.localDescription.toJSON() });
+  homechat.signal({ sdp: pc.localDescription.toJSON() });
 });
-walkie.onPeerDisconnected(() => { stopTalking(); resetPc(); setIncoming(false); });
-walkie.onSignal(async (d) => {
+homechat.onPeerDisconnected(() => { stopTalking(); resetPc(); setIncoming(false); });
+homechat.onSignal(async (d) => {
   try {
     if (d.sdp?.type === 'offer') {
       newPc();
@@ -67,7 +67,7 @@ walkie.onSignal(async (d) => {
       tr.direction = 'sendrecv';
       sender = tr.sender;
       await pc.setLocalDescription(await pc.createAnswer());
-      walkie.signal({ sdp: pc.localDescription.toJSON() });
+      homechat.signal({ sdp: pc.localDescription.toJSON() });
     } else if (d.sdp?.type === 'answer' && pc) {
       await pc.setRemoteDescription(d.sdp);
     } else if (d.candidate && pc) {
@@ -87,7 +87,7 @@ async function startTalking() {
   talking = true;
   const id = ++pressId;
   $('ptt').classList.add('down');
-  walkie.talk(true);
+  homechat.talk(true);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     if (!talking || id !== pressId) { stream.getTracks().forEach((t) => t.stop()); return; } // released already
@@ -99,14 +99,14 @@ async function startTalking() {
   } catch (e) {
     console.error(e);
     stopTalking();
-    $('hint').innerHTML = '<b>Couldn\'t use your microphone.</b> Check microphone permission for Walkie in your system settings.';
+    $('hint').innerHTML = '<b>Couldn\'t use your microphone.</b> Check microphone permission for HomeChat in your system settings.';
   }
 }
 function stopTalking() {
   if (!talking) return;
   talking = false;
   $('ptt').classList.remove('down', 'live');
-  walkie.talk(false);
+  homechat.talk(false);
   if (sender) sender.replaceTrack(null).catch(() => {});
   if (micTrack) { micTrack.stop(); micTrack = null; chirpEnd(); }
   render();
@@ -130,7 +130,7 @@ async function startRecording() {
   } catch (e) {
     recording = null;
     $('ptt').classList.remove('down');
-    return showToast('<b>Couldn\'t use your microphone.</b> Check microphone permission for Walkie in your system settings.', 6000);
+    return showToast('<b>Couldn\'t use your microphone.</b> Check microphone permission for HomeChat in your system settings.', 6000);
   }
   if (rec.cancelled) { rec.stream.getTracks().forEach((t) => t.stop()); return; } // let go before the mic opened
   const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
@@ -162,14 +162,14 @@ function stopRecording() {
 async function finishRecording(rec) {
   if (rec.dur < 0.8) return showToast('Too short — <b>hold</b> the button while you talk.');
   const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType });
-  const ok = await walkie.sendVoiceMessage(await blob.arrayBuffer(), rec.dur, rec.recorder.mimeType);
+  const ok = await homechat.sendVoiceMessage(await blob.arrayBuffer(), rec.dur, rec.recorder.mimeType);
   chirpEnd();
   const who = esc(S.peer.name || S.lastPeerName || 'them');
   if (!ok) showToast('<b>Couldn\'t save that message.</b> Try a shorter one.');
   else if (S.peer.online) showToast(`Message sent. <b>${who}</b> will get it when their meeting ends.`);
   else showToast(`Message saved. It'll reach <b>${who}</b> when their computer is back on.`, 5000);
 }
-walkie.onVmWaiting(() => { ac.resume(); tone(880, 0, 0.12, 0.08, 'sine'); tone(1320, 0.14, 0.18, 0.08, 'sine'); });
+homechat.onVmWaiting(() => { ac.resume(); tone(880, 0, 0.12, 0.08, 'sine'); tone(1320, 0.14, 0.18, 0.08, 'sine'); });
 
 // Inbox playback
 const player = new Audio();
@@ -177,13 +177,13 @@ let playingId = null;
 player.onended = () => { playingId = null; renderInbox(); };
 async function togglePlay(id) {
   if (playingId === id) { player.pause(); playingId = null; return renderInbox(); }
-  const a = await walkie.voiceMessageAudio(id);
+  const a = await homechat.voiceMessageAudio(id);
   if (!a) return;
   if (player.src) URL.revokeObjectURL(player.src);
   player.src = URL.createObjectURL(new Blob([a.data], { type: a.mime }));
   playingId = id;
   player.play();
-  walkie.markHeard(id);
+  homechat.markHeard(id);
   renderInbox();
 }
 const ICON_PLAY = '<svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>';
@@ -209,7 +209,7 @@ $('inboxList').addEventListener('click', (e) => {
   const btn = e.target.closest('button'); if (!btn) return;
   const id = btn.closest('li').dataset.id;
   if (btn.dataset.act === 'play') togglePlay(id);
-  else { if (playingId === id) { player.pause(); playingId = null; } walkie.deleteMessage(id); }
+  else { if (playingId === id) { player.pause(); playingId = null; } homechat.deleteMessage(id); }
 });
 
 // ---------- the big button: live talk when they're free, voice message when they're not ----------
@@ -246,7 +246,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceDown) { spaceDown = false; release(); } });
 window.addEventListener('blur', () => { if (spaceDown) { spaceDown = false; release(); } });
-window.addEventListener('focus', () => walkie.stopFlash());
+window.addEventListener('focus', () => homechat.stopFlash());
 
 // ---------- incoming ----------
 function setIncoming(on, allowed = true) {
@@ -257,7 +257,7 @@ function setIncoming(on, allowed = true) {
   if (!on && wasAudible) chirpEnd();
   render();
 }
-walkie.onTalk(({ on, allowed }) => {
+homechat.onTalk(({ on, allowed }) => {
   if (on) { stopTalking(); stopRecording(); }
   setIncoming(on, allowed);
 });
@@ -295,7 +295,7 @@ function render() {
   else if (p.online && p.status === 'meeting') hint = `<b>${esc(pname)}</b> is in a meeting. Leave a voice message and they'll hear it after.`
     + (S.notifyWhenFree ? `<span class="sub">You'll get a notification when they're free</span>` : '');
   else if (!p.online && S.peerKnown) hint = `<b>${away}</b>'s computer isn't connected. Messages are delivered when it's back.`;
-  else if (!p.online) hint = 'Open Walkie on the other computer. Both need to be on the same Wi‑Fi.';
+  else if (!p.online) hint = 'Open HomeChat on the other computer. Both need to be on the same Wi‑Fi.';
   else if (!audioReady()) hint = 'Connecting…';
   else hint = 'Hold the button, or hold <kbd>space</kbd>.';
   if (S.outboxCount && !recording && !talking && !toast) hint += `<span class="sub">${S.outboxCount} message${S.outboxCount > 1 ? 's' : ''} waiting to be delivered</span>`;
@@ -312,16 +312,16 @@ function render() {
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-walkie.onState((s) => {
+homechat.onState((s) => {
   S = s;
   if (talking && (s.peer.status !== 'free' || !s.peer.online)) stopTalking(); // they just joined a meeting
   if (incoming && s.me.status === 'meeting') setIncoming(true, false);       // we just joined one
   render();
 });
-walkie.getState().then((s) => { S = s; render(); if (s.firstRun) $('settingsBtn').click(); });
+homechat.getState().then((s) => { S = s; render(); if (s.firstRun) $('settingsBtn').click(); });
 
-$('dnd').addEventListener('change', (e) => walkie.setDnd(e.target.checked));
-$('notify').addEventListener('click', () => walkie.notifyWhenFree(!S.notifyWhenFree));
+$('dnd').addEventListener('change', (e) => homechat.setDnd(e.target.checked));
+$('notify').addEventListener('click', () => homechat.notifyWhenFree(!S.notifyWhenFree));
 
 // ---------- settings ----------
 $('settingsBtn').addEventListener('click', () => {
@@ -334,6 +334,6 @@ $('settingsBtn').addEventListener('click', () => {
 });
 $('sCancel').addEventListener('click', () => $('settings').close());
 $('sSave').addEventListener('click', () => {
-  walkie.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value, alwaysOnTop: $('sTop').checked });
+  homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value, alwaysOnTop: $('sTop').checked });
   $('settings').close();
 });

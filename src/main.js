@@ -11,13 +11,13 @@ const { Messages } = require('./messages');
 // Let WebRTC use plain LAN IPs (Chromium hides them behind .local names by default, which can fail on Windows).
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
-// Allow running two copies on one machine for testing: WALKIE_PROFILE=b npm start
+// Allow running two copies on one machine for testing: HOMECHAT_PROFILE=b npm start
 // Dev only: a fake microphone (beeps) so recording can be tested without a real mic.
-if (process.env.WALKIE_FAKE_MIC) {
+if (process.env.HOMECHAT_FAKE_MIC) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 }
-if (process.env.WALKIE_PROFILE) app.setPath('userData', app.getPath('userData') + '-' + process.env.WALKIE_PROFILE);
+if (process.env.HOMECHAT_PROFILE) app.setPath('userData', app.getPath('userData') + '-' + process.env.HOMECHAT_PROFILE);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -25,7 +25,23 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings;
 let firstRun = false;
+// The app used to be called "Walkie". Bring its settings and voice messages over the first time HomeChat runs.
+function migrateFromWalkie() {
+  const dest = app.getPath('userData');
+  if (fs.existsSync(path.join(dest, 'settings.json'))) return;
+  const suffix = process.env.HOMECHAT_PROFILE ? '-' + process.env.HOMECHAT_PROFILE : '';
+  const old = path.join(app.getPath('appData'), 'Walkie' + suffix);
+  if (!fs.existsSync(path.join(old, 'settings.json'))) return;
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+    fs.copyFileSync(path.join(old, 'settings.json'), path.join(dest, 'settings.json'));
+    if (fs.existsSync(path.join(old, 'voicemail'))) fs.cpSync(path.join(old, 'voicemail'), path.join(dest, 'voicemail'), { recursive: true });
+    console.log('[homechat] moved settings over from Walkie');
+  } catch (e) { console.error('migration failed:', e.message); }
+}
+
 function loadSettings() {
+  migrateFromWalkie();
   try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { settings = {}; firstRun = true; }
   settings.id ||= crypto.randomUUID();
   settings.name ||= (os.userInfo().username || 'Me').replace(/^./, (c) => c.toUpperCase());
@@ -82,7 +98,7 @@ function checkMyStatusChange() {
   if (lastMyStatus === 'meeting' && now === 'free' && msgs && msgs.unheard.length) {
     const n = msgs.unheard.length;
     const who = msgs.unheard[0].from || settings.lastPeerName || 'Your partner';
-    notify(`${n} voice message${n > 1 ? 's' : ''} from ${who}`, 'Left while you were in your meeting. Open Walkie to listen.');
+    notify(`${n} voice message${n > 1 ? 's' : ''} from ${who}`, 'Left while you were in your meeting. Open HomeChat to listen.');
     win?.webContents.send('vm-waiting');
   }
   lastMyStatus = now;
@@ -114,16 +130,16 @@ function updateTray() {
   const who = peer.name || 'Partner';
   const label = !peer.online ? `${who}: offline` : peer.status === 'meeting' ? `${who}: in a meeting` : `${who}: free`;
   tray.setImage(trayIcon(peer.online ? peer.status : 'offline'));
-  tray.setToolTip(`Walkie — ${label}`);
+  tray.setToolTip(`HomeChat — ${label}`);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label, enabled: false },
     { label: `You: ${myStatus() === 'meeting' ? 'in a meeting' : 'free'}`, enabled: false },
     ...(msgs && msgs.unheard.length ? [{ label: `🎙 ${msgs.unheard.length} new voice message${msgs.unheard.length > 1 ? 's' : ''}`, click: showWindow }] : []),
     { type: 'separator' },
     { label: 'Do not disturb', type: 'checkbox', checked: settings.dnd, click: (i) => setDnd(i.checked) },
-    { label: 'Open Walkie', click: showWindow },
+    { label: 'Open HomeChat', click: showWindow },
     { type: 'separator' },
-    { label: 'Quit Walkie', click: () => { quitting = true; app.quit(); } },
+    { label: 'Quit HomeChat', click: () => { quitting = true; app.quit(); } },
   ]));
 }
 
@@ -140,7 +156,7 @@ function showWindow() {
 function createWindow() {
   win = new BrowserWindow({
     width: 340, height: 600, minWidth: 300, minHeight: 520,
-    resizable: true, autoHideMenuBar: true, title: 'Walkie',
+    resizable: true, autoHideMenuBar: true, title: 'HomeChat',
     backgroundColor: '#16181d', alwaysOnTop: settings.alwaysOnTop,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
@@ -174,7 +190,7 @@ app.whenReady().then(async () => {
   camera.start();
 
   link.on('connected', ({ iAmOfferer }) => {
-    console.log('[walkie] connected to peer, offerer =', iAmOfferer);
+    console.log('[homechat] connected to peer, offerer =', iAmOfferer);
     peer = { ...peer, online: true };
     announce();
     pushState();
@@ -189,7 +205,7 @@ app.whenReady().then(async () => {
   });
   link.on('message', (m) => {
     if (m.t === 'status') {
-      console.log('[walkie] peer status', m.name, m.status);
+      console.log('[homechat] peer status', m.name, m.status);
       const was = peer.status;
       peer = { online: true, name: String(m.name || '').slice(0, 40), status: m.status === 'meeting' ? 'meeting' : 'free' };
       if (peer.name && settings.lastPeerName !== peer.name) { settings.lastPeerName = peer.name; saveSettings(); }
@@ -204,7 +220,7 @@ app.whenReady().then(async () => {
       if (isNew) {
         // In a meeting: stay quiet (badge only). We'll be told when the meeting ends.
         if (myStatus() !== 'meeting') {
-          notify(`New voice message from ${m.from || peer.name || 'your partner'}`, 'Open Walkie to listen.');
+          notify(`New voice message from ${m.from || peer.name || 'your partner'}`, 'Open HomeChat to listen.');
           win.webContents.send('vm-waiting');
         }
         pushState();
@@ -257,8 +273,8 @@ ipcMain.handle('vm-audio', (_e, id) => msgs.audio(id));
 ipcMain.on('vm-heard', (_e, id) => { msgs.markHeard(id); pushState(); });
 ipcMain.on('vm-delete', (_e, id) => { msgs.remove(id); pushState(); });
 
-// Dev only: WALKIE_SNAP=/path/to.png saves a screenshot of the window a few seconds after launch.
-if (process.env.WALKIE_SNAP) app.whenReady().then(() => setTimeout(async () => {
+// Dev only: HOMECHAT_SNAP=/path/to.png saves a screenshot of the window a few seconds after launch.
+if (process.env.HOMECHAT_SNAP) app.whenReady().then(() => setTimeout(async () => {
   const img = await win.webContents.capturePage();
-  fs.writeFileSync(process.env.WALKIE_SNAP, img.toPNG());
+  fs.writeFileSync(process.env.HOMECHAT_SNAP, img.toPNG());
 }, 7000));

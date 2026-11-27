@@ -1,4 +1,4 @@
-# Walkie
+# HomeChat
 
 A push-to-talk walkie-talkie for two people on the same home Wi-Fi. It knows when either of you is in a meeting.
 
@@ -13,7 +13,7 @@ A push-to-talk walkie-talkie for two people on the same home Wi-Fi. It knows whe
 
 - **Meeting detection:** if your webcam is on (in any app: Meet, Zoom, Teams…), you show as **In a meeting**. The **Busy** switch also marks you as busy, for camera-off calls.
 - **Talking:** hold the big button (or hold the space bar) and the other person hears you live. The button stays off while they're in a meeting. If they join a meeting partway through, your mic cuts out right away.
-- **Menu bar / tray dot:** shows the other person's status. Green means free, red means in a meeting, a gray ring means offline. Closing the window keeps Walkie running there.
+- **Menu bar / tray dot:** shows the other person's status. Green means free, red means in a meeting, a gray ring means offline. Closing the window keeps HomeChat running there.
 - **Voice messages:** when the other person is in a meeting (or their computer is off), the button turns blue: **Hold to leave a message**, for up to 2 minutes. The message stays on your computer until theirs confirms it arrived, so nothing gets lost. They get a quiet badge during the meeting, then a notification when it ends. Messages wait in their window until they play them.
 - **🔔 Bell:** when they're in a meeting, tap the bell next to their name and you'll get a notification as soon as their meeting ends.
 
@@ -21,14 +21,14 @@ No accounts and no cloud. The two computers find each other on your home network
 
 ## Install
 
-**Mac:** open `Walkie-1.1.0-universal.dmg` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and drag Walkie to Applications. Allow microphone access when it asks.
+**Mac:** open `HomeChat-1.1.0-universal.dmg` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and drag HomeChat to Applications. Allow microphone access when it asks.
 
-**Windows:** download `Walkie.Setup.1.1.0.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
+**Windows:** download `HomeChat.Setup.1.1.0.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
 - SmartScreen will say "Windows protected your PC" because the app isn't signed. Click **More info → Run anyway**.
-- When Windows Firewall asks, allow Walkie on **Private networks**. Without this the two computers can't see each other.
-- (`Walkie.1.1.0.exe` is a no-install portable version, if you'd rather use that.)
+- When Windows Firewall asks, allow HomeChat on **Private networks**. Without this the two computers can't see each other.
+- (`HomeChat.1.1.0.exe` is a no-install portable version, if you'd rather use that.)
 
-On first launch each of you enters your name. Walkie opens automatically at login after that.
+On first launch each of you enters your name. HomeChat opens automatically at login after that.
 
 ## If you never see each other
 
@@ -44,7 +44,7 @@ npm run build:mac-helper               # rebuild the macOS camera helper (native
 npm run dist:mac && npm run dist:win   # build installers into dist/
 ```
 
-To test two copies on one machine: `WALKIE_PROFILE=b WALKIE_PORT=47812 npm start`.
+To test two copies on one machine: `HOMECHAT_PROFILE=b HOMECHAT_PORT=47812 npm start`.
 
 How camera detection works:
 - **macOS:** `native/camwatch` asks CoreMediaIO whether any camera is running.
