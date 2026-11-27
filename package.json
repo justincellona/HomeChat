@@ -1,7 +1,7 @@
 {
   "name": "homechat",
   "productName": "HomeChat",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Meeting-aware push-to-talk walkie-talkie for two people on the same home network",
   "main": "src/main.js",
   "scripts": {

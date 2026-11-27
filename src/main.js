@@ -25,23 +25,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings;
 let firstRun = false;
-// The app used to be called "Walkie". Bring its settings and voice messages over the first time HomeChat runs.
-function migrateFromWalkie() {
-  const dest = app.getPath('userData');
-  if (fs.existsSync(path.join(dest, 'settings.json'))) return;
-  const suffix = process.env.HOMECHAT_PROFILE ? '-' + process.env.HOMECHAT_PROFILE : '';
-  const old = path.join(app.getPath('appData'), 'Walkie' + suffix);
-  if (!fs.existsSync(path.join(old, 'settings.json'))) return;
-  try {
-    fs.mkdirSync(dest, { recursive: true });
-    fs.copyFileSync(path.join(old, 'settings.json'), path.join(dest, 'settings.json'));
-    if (fs.existsSync(path.join(old, 'voicemail'))) fs.cpSync(path.join(old, 'voicemail'), path.join(dest, 'voicemail'), { recursive: true });
-    console.log('[homechat] moved settings over from Walkie');
-  } catch (e) { console.error('migration failed:', e.message); }
-}
-
 function loadSettings() {
-  migrateFromWalkie();
   try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { settings = {}; firstRun = true; }
   settings.id ||= crypto.randomUUID();
   settings.name ||= (os.userInfo().username || 'Me').replace(/^./, (c) => c.toUpperCase());

@@ -71,7 +71,7 @@ class Link extends EventEmitter {
   _onBeacon(buf, rinfo) {
     let m;
     try { m = JSON.parse(buf.toString()); } catch { return; }
-    if (!['homechat', 'walkie'].includes(m.app) || m.id === this.me.id || m.channel !== this.me.channel) return;
+    if (m.app !== 'homechat' || m.id === this.me.id || m.channel !== this.me.channel) return;
     this.lastPeerHost = rinfo.address;
     if (process.env.HOMECHAT_DEBUG) console.log('[homechat] beacon from', rinfo.address, m.port);
     if (!this.connected && this.me.id < m.id) this._dial(rinfo.address, m.port);

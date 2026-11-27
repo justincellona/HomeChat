@@ -12,7 +12,7 @@ let toast = '';          // short-lived message shown in the hint area
 let toastTimer = null;
 const MAX_MESSAGE_SECS = 120;
 
-// ---------- sounds (walkie-talkie chirps, generated, no files) ----------
+// ---------- sounds (radio-style chirps, generated, no files) ----------
 const ac = new AudioContext();
 function tone(freq, start, dur, vol = 0.12, type = 'square') {
   const o = ac.createOscillator(), g = ac.createGain();
