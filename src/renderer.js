@@ -276,7 +276,8 @@ function render() {
     : p.status === 'meeting' ? 'In a meeting' : (audioReady() ? 'Free' : 'Free · connecting…');
 
   $('meDot').className = 'dot ' + me.status;
-  $('meTxt').innerHTML = `You · ${me.status === 'meeting' ? 'In a meeting' : 'Free'}${!me.dnd && me.camera ? ' <span>· camera on</span>' : ''}`;
+  const why = me.camera ? 'You · camera on' : 'You'; // Busy is already shown by the switch
+  $('meTxt').innerHTML = `<b>${me.status === 'meeting' ? 'In a meeting' : 'Free'}</b><small>${why}</small>`;
   $('dnd').checked = me.dnd;
 
   const mode = recording ? 'message' : talking ? 'talk' : buttonMode();

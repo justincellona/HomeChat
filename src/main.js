@@ -139,7 +139,7 @@ function showWindow() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 340, height: 600, minWidth: 300, minHeight: 520,
+    width: 310, height: 600, minWidth: 300, minHeight: 520,
     resizable: true, autoHideMenuBar: true, title: 'HomeChat',
     backgroundColor: '#16181d', alwaysOnTop: settings.alwaysOnTop,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
