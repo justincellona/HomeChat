@@ -1,0 +1,71 @@
+{
+  "name": "walkie",
+  "productName": "Walkie",
+  "version": "1.0.0",
+  "description": "Meeting-aware push-to-talk walkie-talkie for two people on the same home network",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:mac-helper": "cd native && swiftc -O -target arm64-apple-macos11 camwatch.swift -o cw-arm64 && swiftc -O -target x86_64-apple-macos11 camwatch.swift -o cw-x64 && lipo -create cw-arm64 cw-x64 -output camwatch && rm cw-arm64 cw-x64",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "home.walkie.app",
+    "productName": "Walkie",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "extraResources": [
+        {
+          "from": "native/camwatch",
+          "to": "camwatch"
+        }
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Walkie uses your microphone while you hold the talk button."
+      },
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

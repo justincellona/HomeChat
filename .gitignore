@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.DS_Store
+native/cw-arm64
+native/cw-x64
