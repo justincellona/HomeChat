@@ -2,21 +2,31 @@
 
 A push-to-talk walkie-talkie for two people on the same home Wi-Fi. It knows when either of you is in a meeting.
 
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/free.png" width="180" alt="Partner is free: hold to talk"><br><sub>Partner is free: hold to talk</sub></td>
+    <td align="center"><img src="docs/screenshots/in-a-meeting.png" width="180" alt="Partner is in a meeting: leave a message"><br><sub>In a meeting: leave a message</sub></td>
+    <td align="center"><img src="docs/screenshots/recording.png" width="180" alt="Recording a voice message"><br><sub>Recording a message</sub></td>
+    <td align="center"><img src="docs/screenshots/voice-messages.png" width="180" alt="Voice messages waiting after a meeting"><br><sub>Messages waiting after a meeting</sub></td>
+  </tr>
+</table>
+
 - **Meeting detection:** if your webcam is on (in any app: Meet, Zoom, Teams…), you show as **In a meeting**. The **Busy** switch also marks you as busy, for camera-off calls.
 - **Talking:** hold the big button (or hold the space bar) and the other person hears you live. The button stays off while they're in a meeting. If they join a meeting partway through, your mic cuts out right away.
 - **Menu bar / tray dot:** shows the other person's status. Green means free, red means in a meeting, a gray ring means offline. Closing the window keeps Walkie running there.
-- **🔔 Tell me when they're free:** sends you a notification as soon as their meeting ends.
+- **Voice messages:** when the other person is in a meeting (or their computer is off), the button turns blue: **Hold to leave a message**, for up to 2 minutes. The message stays on your computer until theirs confirms it arrived, so nothing gets lost. They get a quiet badge during the meeting, then a notification when it ends. Messages wait in their window until they play them.
+- **🔔 Bell:** when they're in a meeting, tap the bell next to their name and you'll get a notification as soon as their meeting ends.
 
 No accounts and no cloud. The two computers find each other on your home network and talk directly.
 
 ## Install
 
-**Mac:** open `dist/Walkie-1.0.0-universal.dmg` and drag Walkie to Applications. Allow microphone access when it asks.
+**Mac:** open `Walkie-1.1.0-universal.dmg` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and drag Walkie to Applications. Allow microphone access when it asks.
 
-**Windows:** copy `dist/Walkie Setup 1.0.0.exe` to her PC and run it.
+**Windows:** download `Walkie.Setup.1.1.0.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
 - SmartScreen will say "Windows protected your PC" because the app isn't signed. Click **More info → Run anyway**.
 - When Windows Firewall asks, allow Walkie on **Private networks**. Without this the two computers can't see each other.
-- (`dist/Walkie 1.0.0.exe` is a no-install portable version, if you'd rather use that.)
+- (`Walkie.1.1.0.exe` is a no-install portable version, if you'd rather use that.)
 
 On first launch each of you enters your name. Walkie opens automatically at login after that.
 

@@ -6,11 +6,17 @@ const os = require('os');
 const { CameraWatcher } = require('./camera');
 const { Link } = require('./link');
 const { dotPng } = require('./dot');
+const { Messages } = require('./messages');
 
 // Let WebRTC use plain LAN IPs (Chromium hides them behind .local names by default, which can fail on Windows).
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 // Allow running two copies on one machine for testing: WALKIE_PROFILE=b npm start
+// Dev only: a fake microphone (beeps) so recording can be tested without a real mic.
+if (process.env.WALKIE_FAKE_MIC) {
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+}
 if (process.env.WALKIE_PROFILE) app.setPath('userData', app.getPath('userData') + '-' + process.env.WALKIE_PROFILE);
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -40,6 +46,8 @@ const link = new Link(() => settings);
 let peer = { online: false, name: '', status: 'offline' };
 let win, tray;
 let notifyWhenFree = false;
+let msgs; // voice messages (created once the app's data folder is known)
+let lastMyStatus = null;
 let quitting = false;
 
 function myStatus() { return settings.dnd || camera.inUse ? 'meeting' : 'free'; }
@@ -51,14 +59,42 @@ function state() {
     settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, alwaysOnTop: settings.alwaysOnTop },
     addresses: link.myAddresses(),
     notifyWhenFree,
+    peerKnown: !!settings.lastPeerName,
+    lastPeerName: settings.lastPeerName || '',
+    messages: msgs ? msgs.list() : [],
+    outboxCount: msgs ? msgs.outbox.length : 0,
     platform: process.platform,
     firstRun,
   };
 }
 
 function pushState() {
+  checkMyStatusChange();
   if (win && !win.isDestroyed()) win.webContents.send('state', state());
   updateTray();
+  const unheard = msgs ? msgs.unheard.length : 0;
+  app.setBadgeCount?.(unheard);
+}
+
+// When OUR meeting ends and messages are waiting, tell us.
+function checkMyStatusChange() {
+  const now = myStatus();
+  if (lastMyStatus === 'meeting' && now === 'free' && msgs && msgs.unheard.length) {
+    const n = msgs.unheard.length;
+    const who = msgs.unheard[0].from || settings.lastPeerName || 'Your partner';
+    notify(`${n} voice message${n > 1 ? 's' : ''} from ${who}`, 'Left while you were in your meeting. Open Walkie to listen.');
+    win?.webContents.send('vm-waiting');
+  }
+  lastMyStatus = now;
+}
+
+function notify(title, body) {
+  const n = new Notification({ title, body });
+  n.on('click', showWindow);
+  n.show();
+  if (win && (!win.isVisible() || win.isMinimized())) win.showInactive();
+  if (process.platform === 'darwin') app.dock?.bounce('informational');
+  else win?.flashFrame(true);
 }
 
 function announce() {
@@ -82,6 +118,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label, enabled: false },
     { label: `You: ${myStatus() === 'meeting' ? 'in a meeting' : 'free'}`, enabled: false },
+    ...(msgs && msgs.unheard.length ? [{ label: `🎙 ${msgs.unheard.length} new voice message${msgs.unheard.length > 1 ? 's' : ''}`, click: showWindow }] : []),
     { type: 'separator' },
     { label: 'Do not disturb', type: 'checkbox', checked: settings.dnd, click: (i) => setDnd(i.checked) },
     { label: 'Open Walkie', click: showWindow },
@@ -102,7 +139,7 @@ function showWindow() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 340, height: 540, minWidth: 300, minHeight: 480,
+    width: 340, height: 600, minWidth: 300, minHeight: 520,
     resizable: true, autoHideMenuBar: true, title: 'Walkie',
     backgroundColor: '#16181d', alwaysOnTop: settings.alwaysOnTop,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
@@ -118,6 +155,8 @@ app.on('before-quit', () => { quitting = true; camera.stop(); });
 
 app.whenReady().then(async () => {
   loadSettings();
+  msgs = new Messages(path.join(app.getPath('userData'), 'voicemail'));
+  lastMyStatus = myStatus();
 
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media' || perm === 'notifications'));
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === 'media' || perm === 'notifications');
@@ -140,9 +179,11 @@ app.whenReady().then(async () => {
     announce();
     pushState();
     win.webContents.send('peer-connected', { iAmOfferer });
+    msgs.flush((o) => link.send(o), settings.name); // deliver anything recorded while they were away
   });
   link.on('disconnected', () => {
     peer = { ...peer, online: false, status: 'offline' };
+    msgs.resetInflight();
     pushState();
     win.webContents.send('peer-disconnected');
   });
@@ -151,11 +192,25 @@ app.whenReady().then(async () => {
       console.log('[walkie] peer status', m.name, m.status);
       const was = peer.status;
       peer = { online: true, name: String(m.name || '').slice(0, 40), status: m.status === 'meeting' ? 'meeting' : 'free' };
+      if (peer.name && settings.lastPeerName !== peer.name) { settings.lastPeerName = peer.name; saveSettings(); }
       if (notifyWhenFree && was === 'meeting' && peer.status === 'free') {
         notifyWhenFree = false;
         new Notification({ title: `${peer.name} is free`, body: 'Their meeting just ended — go ahead and buzz them.' }).show();
       }
       pushState();
+    } else if (m.t === 'vm') {
+      const isNew = msgs.receive(m);
+      link.send({ t: 'vm-ack', id: m.id }); // ack duplicates too, so the sender stops re-sending
+      if (isNew) {
+        // In a meeting: stay quiet (badge only). We'll be told when the meeting ends.
+        if (myStatus() !== 'meeting') {
+          notify(`New voice message from ${m.from || peer.name || 'your partner'}`, 'Open Walkie to listen.');
+          win.webContents.send('vm-waiting');
+        }
+        pushState();
+      }
+    } else if (m.t === 'vm-ack') {
+      if (msgs.ack(m.id)) { win.webContents.send('vm-delivered'); pushState(); }
     } else if (m.t === 'signal') {
       win.webContents.send('signal', m.data);
     } else if (m.t === 'talk') {
@@ -192,6 +247,15 @@ ipcMain.on('save-settings', (_e, s) => {
   pushState();
 });
 ipcMain.on('stop-flash', () => win.flashFrame(false));
+ipcMain.handle('vm-send', (_e, { data, dur, mime }) => {
+  const id = msgs.queue(Buffer.from(data), dur, mime);
+  if (id && link.connected) msgs.flush((o) => link.send(o), settings.name);
+  pushState();
+  return !!id;
+});
+ipcMain.handle('vm-audio', (_e, id) => msgs.audio(id));
+ipcMain.on('vm-heard', (_e, id) => { msgs.markHeard(id); pushState(); });
+ipcMain.on('vm-delete', (_e, id) => { msgs.remove(id); pushState(); });
 
 // Dev only: WALKIE_SNAP=/path/to.png saves a screenshot of the window a few seconds after launch.
 if (process.env.WALKIE_SNAP) app.whenReady().then(() => setTimeout(async () => {

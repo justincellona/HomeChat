@@ -7,6 +7,10 @@ let talking = false;
 let pressId = 0;
 let incoming = false;
 let incomingAllowed = false;
+let recording = null;    // { recorder, stream, chunks, started, timer } while leaving a voice message
+let toast = '';          // short-lived message shown in the hint area
+let toastTimer = null;
+const MAX_MESSAGE_SECS = 120;
 
 // ---------- sounds (walkie-talkie chirps, generated, no files) ----------
 const ac = new AudioContext();
@@ -108,19 +112,140 @@ function stopTalking() {
   render();
 }
 
+// ---------- voice messages (when they're busy or away) ----------
+function showToast(html, ms = 3500) {
+  toast = html; render();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast = ''; render(); }, ms);
+}
+const fmtDur = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+async function startRecording() {
+  if (recording) return;
+  const rec = { chunks: [], started: 0, cancelled: false };
+  recording = rec;
+  $('ptt').classList.add('down');
+  try {
+    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    recording = null;
+    $('ptt').classList.remove('down');
+    return showToast('<b>Couldn\'t use your microphone.</b> Check microphone permission for Walkie in your system settings.', 6000);
+  }
+  if (rec.cancelled) { rec.stream.getTracks().forEach((t) => t.stop()); return; } // let go before the mic opened
+  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+  rec.recorder = new MediaRecorder(rec.stream, { mimeType: mime, audioBitsPerSecond: 32000 });
+  rec.recorder.ondataavailable = (e) => { if (e.data.size) rec.chunks.push(e.data); };
+  rec.recorder.onstop = () => finishRecording(rec);
+  rec.recorder.start(250);
+  rec.started = performance.now();
+  rec.timer = setInterval(() => {
+    if ((performance.now() - rec.started) / 1000 >= MAX_MESSAGE_SECS) stopRecording();
+    render();
+  }, 250);
+  chirpStart();
+  $('ptt').classList.add('live');
+  render();
+}
+function stopRecording() {
+  const rec = recording;
+  if (!rec) return;
+  recording = null;
+  $('ptt').classList.remove('down', 'live');
+  if (!rec.recorder) { rec.cancelled = true; return render(); }
+  clearInterval(rec.timer);
+  rec.dur = (performance.now() - rec.started) / 1000;
+  rec.recorder.stop();
+  rec.stream.getTracks().forEach((t) => t.stop());
+  render();
+}
+async function finishRecording(rec) {
+  if (rec.dur < 0.8) return showToast('Too short — <b>hold</b> the button while you talk.');
+  const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType });
+  const ok = await walkie.sendVoiceMessage(await blob.arrayBuffer(), rec.dur, rec.recorder.mimeType);
+  chirpEnd();
+  const who = esc(S.peer.name || S.lastPeerName || 'them');
+  if (!ok) showToast('<b>Couldn\'t save that message.</b> Try a shorter one.');
+  else if (S.peer.online) showToast(`Message sent. <b>${who}</b> will get it when their meeting ends.`);
+  else showToast(`Message saved. It'll reach <b>${who}</b> when their computer is back on.`, 5000);
+}
+walkie.onVmWaiting(() => { ac.resume(); tone(880, 0, 0.12, 0.08, 'sine'); tone(1320, 0.14, 0.18, 0.08, 'sine'); });
+
+// Inbox playback
+const player = new Audio();
+let playingId = null;
+player.onended = () => { playingId = null; renderInbox(); };
+async function togglePlay(id) {
+  if (playingId === id) { player.pause(); playingId = null; return renderInbox(); }
+  const a = await walkie.voiceMessageAudio(id);
+  if (!a) return;
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.src = URL.createObjectURL(new Blob([a.data], { type: a.mime }));
+  playingId = id;
+  player.play();
+  walkie.markHeard(id);
+  renderInbox();
+}
+const ICON_PLAY = '<svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>';
+const ICON_X = '<svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 12 12"><path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" fill="currentColor"/></svg>';
+function renderInbox() {
+  const list = S?.messages || [];
+  $('inbox').classList.toggle('show', list.length > 0);
+  document.body.classList.toggle('has-inbox', list.length > 0);
+  const unheard = list.filter((m) => !m.heard).length;
+  $('inboxBadge').textContent = unheard ? `${unheard} new` : '';
+  $('inboxBadge').style.display = unheard ? '' : 'none';
+  $('inboxList').innerHTML = list.map((m) => {
+    const when = new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const day = new Date(m.ts).toDateString() === new Date().toDateString() ? '' : new Date(m.ts).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ';
+    return `<li class="${m.heard ? '' : 'new'} ${playingId === m.id ? 'playing' : ''}" data-id="${esc(m.id)}">
+      <button class="play" data-act="play" title="Play">${playingId === m.id ? ICON_PAUSE : ICON_PLAY}</button>
+      <div class="meta"><b>${esc(m.from || 'Message')}</b><small>${day}${when} · ${fmtDur(m.dur)}</small></div>
+      <button class="del" data-act="del" title="Delete">${ICON_X}</button></li>`;
+  }).join('');
+}
+$('inboxList').addEventListener('click', (e) => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const id = btn.closest('li').dataset.id;
+  if (btn.dataset.act === 'play') togglePlay(id);
+  else { if (playingId === id) { player.pause(); playingId = null; } walkie.deleteMessage(id); }
+});
+
+// ---------- the big button: live talk when they're free, voice message when they're not ----------
+function buttonMode() {
+  if (!S || incoming) return 'off';
+  const p = S.peer;
+  if (p.online && p.status === 'free') return audioReady() ? 'talk' : 'off';
+  if (p.online && p.status === 'meeting') return 'message';
+  if (!p.online && S.peerKnown) return 'message';
+  return 'off';
+}
+let pressMode = null;
+function press() {
+  pressMode = buttonMode();
+  if (pressMode === 'talk') startTalking();
+  else if (pressMode === 'message') startRecording();
+}
+function release() {
+  if (pressMode === 'talk') stopTalking();
+  else if (pressMode === 'message') stopRecording();
+  pressMode = null;
+}
+
 const ptt = $('ptt');
-ptt.addEventListener('pointerdown', (e) => { ptt.setPointerCapture(e.pointerId); startTalking(); });
-ptt.addEventListener('pointerup', stopTalking);
-ptt.addEventListener('pointercancel', stopTalking);
-ptt.addEventListener('lostpointercapture', stopTalking);
+ptt.addEventListener('pointerdown', (e) => { ptt.setPointerCapture(e.pointerId); press(); });
+ptt.addEventListener('pointerup', release);
+ptt.addEventListener('pointercancel', release);
+ptt.addEventListener('lostpointercapture', release);
 let spaceDown = false;
 window.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || $('settings').open) return;
+  if (e.code !== 'Space' || $('settings').open || e.target.closest?.('button.play, button.del')) return;
   e.preventDefault();
-  if (!spaceDown) { spaceDown = true; startTalking(); }
+  if (!spaceDown) { spaceDown = true; press(); }
 });
-window.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; stopTalking(); } });
-window.addEventListener('blur', () => { spaceDown = false; stopTalking(); });
+window.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceDown) { spaceDown = false; release(); } });
+window.addEventListener('blur', () => { if (spaceDown) { spaceDown = false; release(); } });
 window.addEventListener('focus', () => walkie.stopFlash());
 
 // ---------- incoming ----------
@@ -133,7 +258,7 @@ function setIncoming(on, allowed = true) {
   render();
 }
 walkie.onTalk(({ on, allowed }) => {
-  if (on) stopTalking();
+  if (on) { stopTalking(); stopRecording(); }
   setIncoming(on, allowed);
 });
 
@@ -143,32 +268,47 @@ function render() {
   const p = S.peer, me = S.me;
   const pname = p.name || 'Partner';
   $('peerDot').className = 'dot ' + (p.online ? p.status : '');
-  $('peerName').textContent = p.online ? pname : 'Waiting for partner…';
-  $('peerStatus').textContent = !p.online ? 'Looking on your home network'
-    : p.status === 'meeting' ? 'In a meeting' : (audioReady() ? 'Free — go ahead' : 'Free · connecting audio…');
+  const shownName = p.online ? pname : S.lastPeerName || '';
+  $('peerInitial').textContent = (shownName.trim()[0] || '?').toUpperCase();
+  $('peerName').textContent = shownName || 'Waiting for partner…';
+  $('peerStatus').className = 'peer-status ' + (p.online ? p.status : '');
+  $('peerStatus').textContent = !p.online ? (S.peerKnown ? 'Offline' : 'Looking on your home network')
+    : p.status === 'meeting' ? 'In a meeting' : (audioReady() ? 'Free' : 'Free · connecting…');
 
   $('meDot').className = 'dot ' + me.status;
-  $('meTxt').innerHTML = `You · ${me.status === 'meeting' ? 'In a meeting' : 'Free'} <span>${me.dnd ? '(busy on)' : me.camera ? '(camera on)' : ''}</span>`;
+  $('meTxt').innerHTML = `You · ${me.status === 'meeting' ? 'In a meeting' : 'Free'}${!me.dnd && me.camera ? ' <span>· camera on</span>' : ''}`;
   $('dnd').checked = me.dnd;
 
-  const ok = canTalk() || talking;
-  ptt.disabled = !ok;
-  $('pttLabel').textContent = talking ? 'TALKING…' : 'HOLD TO TALK';
+  const mode = recording ? 'message' : talking ? 'talk' : buttonMode();
+  ptt.disabled = mode === 'off' && !talking && !recording;
+  ptt.classList.toggle('vm', mode === 'message');
+  const recSecs = recording?.started ? (performance.now() - recording.started) / 1000 : 0;
+  $('pttLabel').innerHTML = recording ? `Recording<span class="time">${fmtDur(recSecs)}</span>`
+    : talking ? 'Talking…'
+    : mode === 'message' ? 'Hold to leave<br>a message' : 'Hold to talk';
+  $('pttWrap').classList.toggle('live', ptt.classList.contains('live'));
+  const away = esc(p.name || S.lastPeerName || 'Partner');
   let hint = '';
-  if (talking) hint = `<b>${esc(pname)}</b> can hear you. Let go to stop.`;
+  if (recording) hint = `Recording for <b>${away}</b>. Let go to send.`;
+  else if (talking) hint = `<b>${esc(pname)}</b> can hear you. Let go to stop.`;
+  else if (toast) hint = toast;
+  else if (p.online && p.status === 'meeting') hint = `<b>${esc(pname)}</b> is in a meeting. Leave a voice message and they'll hear it after.`
+    + (S.notifyWhenFree ? `<span class="sub">You'll get a notification when they're free</span>` : '');
+  else if (!p.online && S.peerKnown) hint = `<b>${away}</b>'s computer isn't connected. Messages are delivered when it's back.`;
   else if (!p.online) hint = 'Open Walkie on the other computer. Both need to be on the same Wi‑Fi.';
-  else if (p.status === 'meeting') hint = `<b>${esc(pname)}</b> is in a meeting. Talking is off until they're done.`;
   else if (!audioReady()) hint = 'Connecting…';
   else hint = 'Hold the button, or hold <kbd>space</kbd>.';
+  if (S.outboxCount && !recording && !talking && !toast) hint += `<span class="sub">${S.outboxCount} message${S.outboxCount > 1 ? 's' : ''} waiting to be delivered</span>`;
   $('hint').innerHTML = hint;
+  renderInbox();
 
   $('incoming').classList.toggle('show', incomingAllowed);
   $('incomingWho').textContent = `${pname} is talking…`;
 
   const n = $('notify');
-  n.style.display = p.online && p.status === 'meeting' ? 'inline-block' : 'none';
+  n.style.display = p.online && p.status === 'meeting' ? 'grid' : 'none';
   n.classList.toggle('on', S.notifyWhenFree);
-  n.textContent = S.notifyWhenFree ? "🔔 I'll tell you when they're free" : "🔔 Tell me when they're free";
+  n.title = S.notifyWhenFree ? "You'll be notified when they're free (click to cancel)" : "Notify me when they're free";
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

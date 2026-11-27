@@ -12,4 +12,10 @@ contextBridge.exposeInMainWorld('walkie', {
   notifyWhenFree: (v) => ipcRenderer.send('notify-when-free', v),
   saveSettings: (s) => ipcRenderer.send('save-settings', s),
   stopFlash: () => ipcRenderer.send('stop-flash'),
+  sendVoiceMessage: (data, dur, mime) => ipcRenderer.invoke('vm-send', { data, dur, mime }),
+  voiceMessageAudio: (id) => ipcRenderer.invoke('vm-audio', id),
+  markHeard: (id) => ipcRenderer.send('vm-heard', id),
+  deleteMessage: (id) => ipcRenderer.send('vm-delete', id),
+  onVmWaiting: (cb) => ipcRenderer.on('vm-waiting', () => cb()),
+  onVmDelivered: (cb) => ipcRenderer.on('vm-delivered', () => cb()),
 });

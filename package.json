@@ -1,7 +1,7 @@
 {
   "name": "walkie",
   "productName": "Walkie",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Meeting-aware push-to-talk walkie-talkie for two people on the same home network",
   "main": "src/main.js",
   "scripts": {
