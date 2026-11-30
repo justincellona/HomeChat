@@ -143,7 +143,7 @@ function updateTray() {
     { label: `You: ${myStatus() === 'meeting' ? 'in a meeting' : 'free'}`, enabled: false },
     ...(msgs && msgs.unheard.length ? [{ label: `🎙 ${msgs.unheard.length} new voice message${msgs.unheard.length > 1 ? 's' : ''}`, click: showWindow }] : []),
     { type: 'separator' },
-    { label: 'Do not disturb', type: 'checkbox', checked: settings.dnd, click: (i) => setDnd(i.checked) },
+    { label: 'Busy', type: 'checkbox', checked: settings.dnd || camera.inUse, enabled: !camera.inUse, click: (i) => setDnd(i.checked) },
     { label: 'Open HomeChat', click: showWindow },
     { type: 'separator' },
     { label: 'Quit HomeChat', click: () => { quitting = true; app.quit(); } },

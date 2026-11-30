@@ -12,7 +12,7 @@ let toast = '';          // short-lived message shown in the hint area
 let toastTimer = null;
 const MAX_MESSAGE_SECS = 120;
 
-// ---------- sounds (radio-style chirps, generated, no files) ----------
+// ---------- sound (a radio-style chirp when talking starts, generated, no files) ----------
 const ac = new AudioContext();
 function tone(freq, start, dur, vol = 0.12, type = 'square') {
   const o = ac.createOscillator(), g = ac.createGain();
@@ -22,18 +22,7 @@ function tone(freq, start, dur, vol = 0.12, type = 'square') {
   o.connect(g).connect(ac.destination);
   o.start(ac.currentTime + start); o.stop(ac.currentTime + start + dur + 0.02);
 }
-function squelch(start, dur, vol = 0.05) {
-  const len = Math.floor(ac.sampleRate * dur);
-  const buf = ac.createBuffer(1, len, ac.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
-  f.type = 'bandpass'; f.frequency.value = 2200; g.gain.value = vol;
-  src.buffer = buf; src.connect(f).connect(g).connect(ac.destination);
-  src.start(ac.currentTime + start);
-}
 const chirpStart = () => { ac.resume(); tone(1200, 0, 0.06); tone(1800, 0.07, 0.08); };
-const chirpEnd = () => { ac.resume(); tone(1500, 0, 0.09); squelch(0.09, 0.18); };
 
 // ---------- WebRTC ----------
 function resetPc() {
@@ -62,7 +51,7 @@ homechat.onPeerConnected(({ iAmOfferer }) => {
   if (iAmOfferer) sendOffer();
   else resetPc(); // wait for their offer
 });
-homechat.onPeerDisconnected(() => { stopTalking(); resetPc(); setIncoming(false); });
+homechat.onPeerDisconnected(() => { stopTalking(true); resetPc(); setIncoming(false, false); closeMic(true); });
 homechat.onSignal(async (d) => {
   try {
     if (d.restart) {
@@ -103,33 +92,80 @@ setInterval(() => {
 function canTalk() {
   return S && S.peer.online && S.peer.status === 'free' && audioReady() && !incoming;
 }
+// The mic is opened as soon as a conversation starts and kept open for a while after each exchange, so a quick
+// reply isn't lost while the microphone (or a Bluetooth headset) wakes up. Nothing is sent unless the button is held.
+const MIC_KEEP_MS = 30000;
+const TAIL_MS = 300; // keep sending / playing a moment after letting go, so the last word isn't clipped
+let micPromise = null, micIdleTimer = null, stopTimer = null, muteTimer = null;
+function getMic() {
+  clearTimeout(micIdleTimer);
+  if (!micPromise) {
+    micPromise = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .then((stream) => stream.getAudioTracks()[0]);
+    micPromise.catch(() => { micPromise = null; });
+  }
+  const p = micPromise;
+  return p.then((t) => {
+    if (t.readyState === 'live') return t;
+    if (micPromise === p) micPromise = null; // the device went away; open it again
+    return getMic();
+  });
+}
+const conversationPossible = () => S && S.peer.online && S.peer.status === 'free' && S.me.status === 'free';
+function keepMicWarm() {
+  if (!conversationPossible()) return closeMic(true);
+  getMic().then(() => { clearTimeout(micIdleTimer); micIdleTimer = setTimeout(() => closeMic(), MIC_KEEP_MS); }).catch(() => {});
+}
+function closeMic(force = false) {
+  clearTimeout(micIdleTimer);
+  if (!force && (talking || stopTimer || incoming)) { micIdleTimer = setTimeout(() => closeMic(), MIC_KEEP_MS); return; }
+  const p = micPromise;
+  micPromise = null;
+  p?.then((t) => t.stop()).catch(() => {});
+}
+
 async function startTalking() {
+  if (stopTimer && canTalk()) { // pressed again right after letting go: just carry on
+    clearTimeout(stopTimer); stopTimer = null; talking = true;
+    $('ptt').classList.add('down', 'live'); render();
+    return;
+  }
   if (talking || !canTalk()) return;
   talking = true;
   const id = ++pressId;
   $('ptt').classList.add('down');
   homechat.talk(true);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    if (!talking || id !== pressId) { stream.getTracks().forEach((t) => t.stop()); return; } // released already
-    micTrack = stream.getAudioTracks()[0];
+    const track = await getMic();
+    if (!talking || id !== pressId) return; // released already
+    micTrack = track;
     await sender.replaceTrack(micTrack);
     chirpStart();
     $('ptt').classList.add('live');
     render();
   } catch (e) {
     console.error(e);
-    stopTalking();
+    stopTalking(true);
     $('hint').innerHTML = '<b>Couldn\'t use your microphone.</b> Check microphone permission for HomeChat in your system settings.';
   }
 }
-function stopTalking() {
-  if (!talking) return;
+// immediate: cut off right away (they joined a meeting, they started talking, the link dropped).
+function stopTalking(immediate = false) {
+  if (!talking && !(immediate && stopTimer)) return;
+  const wasLive = talking && !!micTrack;
   talking = false;
   $('ptt').classList.remove('down', 'live');
-  homechat.talk(false);
-  if (sender) sender.replaceTrack(null).catch(() => {});
-  if (micTrack) { micTrack.stop(); micTrack = null; chirpEnd(); }
+  clearTimeout(stopTimer);
+  const finish = () => {
+    stopTimer = null;
+    homechat.talk(false);
+    if (sender) sender.replaceTrack(null).catch(() => {});
+    micTrack = null;
+    keepMicWarm();
+    render();
+  };
+  if (wasLive && !immediate) stopTimer = setTimeout(finish, TAIL_MS);
+  else finish();
   render();
 }
 
@@ -184,7 +220,6 @@ async function finishRecording(rec) {
   if (rec.dur < 0.8) return showToast('Too short — <b>hold</b> the button while you talk.');
   const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType });
   const ok = await homechat.sendVoiceMessage(await blob.arrayBuffer(), rec.dur, rec.recorder.mimeType);
-  chirpEnd();
   const who = esc(S.peer.name || S.lastPeerName || 'them');
   if (!ok) showToast('<b>Couldn\'t save that message.</b> Try a shorter one.');
   else if (S.peer.online) showToast(`Message sent. <b>${who}</b> will get it when their meeting ends.`);
@@ -272,14 +307,22 @@ window.addEventListener('focus', () => homechat.stopFlash());
 // ---------- incoming ----------
 function setIncoming(on, allowed = true) {
   const wasAudible = incomingAllowed;
+  clearTimeout(muteTimer);
   incoming = on; incomingAllowed = on && allowed;
-  $('remote').muted = !incomingAllowed;
-  if (incomingAllowed && !wasAudible) chirpStart();
-  if (!on && wasAudible) chirpEnd();
+  if (incomingAllowed) {
+    $('remote').muted = false;
+    if (!wasAudible) chirpStart();
+  } else if (!on && allowed && wasAudible) {
+    // They let go: their last word is still a moment behind, so let it finish playing.
+    muteTimer = setTimeout(() => { $('remote').muted = true; }, TAIL_MS);
+  } else {
+    $('remote').muted = true; // we're in a meeting, or the link dropped
+  }
+  if (on || allowed) keepMicWarm(); // get ready to reply
   render();
 }
 homechat.onTalk(({ on, allowed }) => {
-  if (on) { stopTalking(); stopRecording(); }
+  if (on) { stopTalking(true); stopRecording(); }
   setIncoming(on, allowed);
 });
 
@@ -299,7 +342,10 @@ function render() {
   $('meDot').className = 'dot ' + me.status;
   const why = me.camera ? 'You · camera on' : 'You'; // Busy is already shown by the switch
   $('meTxt').innerHTML = `<b>${me.status === 'meeting' ? 'In a meeting' : 'Free'}</b><small>${why}</small>`;
-  $('dnd').checked = me.dnd;
+  // While the camera is on you're busy no matter what, so the switch shows that and can't be turned off.
+  $('dnd').checked = me.dnd || me.camera;
+  $('dnd').disabled = me.camera;
+  $('dnd').parentElement.title = me.camera ? 'Busy while your camera is on' : 'Show as in a meeting even when your camera is off';
 
   const mode = recording ? 'message' : talking ? 'talk' : buttonMode();
   ptt.disabled = mode === 'off' && !talking && !recording;
@@ -338,7 +384,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 homechat.onState((s) => {
   S = s;
-  if (talking && (s.peer.status !== 'free' || !s.peer.online)) stopTalking(); // they just joined a meeting
+  if (talking && (s.peer.status !== 'free' || !s.peer.online)) stopTalking(true); // they just joined a meeting
+  if (!conversationPossible()) closeMic(true);
   if (incoming && s.me.status === 'meeting') setIncoming(true, false);       // we just joined one
   render();
 });
