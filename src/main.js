@@ -225,7 +225,8 @@ app.whenReady().then(async () => {
       }
     }
   });
-  link.start();
+  // Connect only once the window can receive the audio handshake.
+  win.webContents.once('did-finish-load', () => link.start());
   pushState();
 });
 

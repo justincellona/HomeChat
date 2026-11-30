@@ -68,6 +68,7 @@ homechat.onSignal(async (d) => {
     if (d.restart) {
       if (S?.offerer) sendOffer();
     } else if (d.sdp?.type === 'offer') {
+      askedForOffer = false;
       newPc();
       await pc.setRemoteDescription(d.sdp);
       const tr = pc.getTransceivers()[0];
@@ -86,15 +87,16 @@ homechat.onSignal(async (d) => {
 const audioReady = () => pc && pc.connectionState === 'connected' && sender;
 
 // If the audio link hasn't come up within 10s (say a firewall prompt was still open on the first try), start over.
-// The side that makes offers redoes it; the other side asks it to.
+// The side that makes offers redoes it. The other side asks it to, and if no new offer comes, makes one itself.
 let waitingSince = Date.now();
+let askedForOffer = false;
 setInterval(() => {
-  if (!S?.peer.online || audioReady()) { waitingSince = Date.now(); return; }
+  if (!S?.peer.online || audioReady()) { waitingSince = Date.now(); askedForOffer = false; return; }
   if (Date.now() - waitingSince < 10000) return;
   waitingSince = Date.now();
   console.log('[homechat] audio link stuck, retrying');
-  if (S.offerer) sendOffer();
-  else homechat.signal({ restart: true });
+  if (S.offerer || askedForOffer) sendOffer();
+  else { askedForOffer = true; homechat.signal({ restart: true }); }
 }, 2000);
 
 // ---------- push to talk ----------
