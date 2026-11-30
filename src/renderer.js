@@ -314,6 +314,8 @@ function render() {
   if (recording) hint = `Recording for <b>${away}</b>. Let go to send.`;
   else if (talking) hint = `<b>${esc(pname)}</b> can hear you. Let go to stop.`;
   else if (toast) hint = toast;
+  else if (S.localNetworkBlocked && !(p.online && audioReady())) hint = 'Your Mac is blocking HomeChat from your home network. '
+    + '<button class="linkbtn" id="fixLan">Open Settings</button> and turn on HomeChat under <b>Local Network</b>.';
   else if (p.online && p.status === 'meeting') hint = `<b>${esc(pname)}</b> is in a meeting. Leave a voice message and they'll hear it after.`
     + (S.notifyWhenFree ? `<span class="sub">You'll get a notification when they're free</span>` : '');
   else if (!p.online && S.peerKnown) hint = `<b>${away}</b>'s computer isn't connected. Messages are delivered when it's back.`;
@@ -343,6 +345,7 @@ homechat.onState((s) => {
 homechat.getState().then((s) => { S = s; render(); if (s.firstRun) $('settingsBtn').click(); });
 
 $('dnd').addEventListener('change', (e) => homechat.setDnd(e.target.checked));
+$('hint').addEventListener('click', (e) => { if (e.target.id === 'fixLan') homechat.openLocalNetworkSettings(); });
 $('notify').addEventListener('click', () => homechat.notifyWhenFree(!S.notifyWhenFree));
 
 // ---------- settings ----------

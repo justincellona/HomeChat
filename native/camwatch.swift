@@ -1,5 +1,6 @@
-// camwatch: prints "1" when any camera is in use by any app, "0" otherwise.
-// Prints on start and whenever the state changes. Polls every 2s.
+// camwatch: prints "1" if any camera is in use by any app right now, "0" otherwise, then exits.
+// HomeChat runs it fresh every couple of seconds: a long-running process can stop seeing changes, so each check
+// starts from scratch.
 import Foundation
 import CoreMediaIO
 
@@ -20,18 +21,10 @@ func cameraInUse() -> Bool {
             mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
             mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard))
         var running: UInt32 = 0
-        var s = UInt32(MemoryLayout<UInt32>.size)
         var u: UInt32 = 0
-        if CMIOObjectGetPropertyData(dev, &a, 0, nil, s, &u, &running) == 0, running != 0 { return true }
-        _ = s
+        if CMIOObjectGetPropertyData(dev, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &u, &running) == 0, running != 0 { return true }
     }
     return false
 }
 
-setvbuf(stdout, nil, _IOLBF, 0)
-var last: Bool? = nil
-while true {
-    let now = cameraInUse()
-    if now != last { print(now ? "1" : "0"); last = now }
-    Thread.sleep(forTimeInterval: 2)
-}
+print(cameraInUse() ? "1" : "0")

@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const os = require('os');
+const net = require('net');
 const { CameraWatcher } = require('./camera');
 const { Link } = require('./link');
 const { dotPng } = require('./dot');
@@ -49,6 +50,7 @@ let notifyWhenFree = false;
 let msgs; // voice messages (created once the app's data folder is known)
 let lastMyStatus = null;
 let quitting = false;
+let localNetworkBlocked = false;
 
 function myStatus() { return settings.dnd || camera.inUse ? 'meeting' : 'free'; }
 
@@ -65,6 +67,7 @@ function state() {
     messages: msgs ? msgs.list() : [],
     outboxCount: msgs ? msgs.outbox.length : 0,
     platform: process.platform,
+    localNetworkBlocked,
     firstRun,
   };
 }
@@ -96,6 +99,25 @@ function notify(title, body) {
   if (win && (!win.isVisible() || win.isMinimized())) win.showInactive();
   if (process.platform === 'darwin') app.dock?.bounce('informational');
   else win?.flashFrame(true);
+}
+
+// macOS can block an app from the home network (Privacy & Security → Local Network). Connections coming in from
+// the other computer still work then, so the two apps see each other but the audio link never connects.
+// Spot it by trying to reach the other computer: a blocked app gets "host unreachable" straight away.
+function checkLocalNetwork() {
+  const host = String(link.conn?.host || link.lastPeerHost || '').replace(/^::ffff:/, '');
+  if (process.platform !== 'darwin' || !host) return;
+  const s = net.connect(47810, host);
+  let finished = false;
+  const done = (blocked) => {
+    if (finished) return;
+    finished = true;
+    s.destroy();
+    if (blocked !== localNetworkBlocked) { localNetworkBlocked = blocked; pushState(); }
+  };
+  s.setTimeout(3000, () => done(false));
+  s.on('connect', () => done(false));
+  s.on('error', (e) => done(e.code === 'EHOSTUNREACH' || e.code === 'ENETUNREACH'));
 }
 
 function announce() {
@@ -227,6 +249,7 @@ app.whenReady().then(async () => {
   });
   // Connect only once the window can receive the audio handshake.
   win.webContents.once('did-finish-load', () => link.start());
+  setInterval(checkLocalNetwork, 10000);
   pushState();
 });
 
@@ -247,6 +270,9 @@ ipcMain.on('save-settings', (_e, s) => {
   if (channelChanged && link.conn) link.conn.ws.close();
   announce();
   pushState();
+});
+ipcMain.on('open-local-network-settings', () => {
+  shell.openExternal('x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork');
 });
 ipcMain.on('stop-flash', () => win.flashFrame(false));
 ipcMain.handle('vm-send', (_e, { data, dur, mime }) => {

@@ -1,8 +1,9 @@
 // Detects whether ANY app is using a webcam right now.
 //  - macOS: a tiny Swift helper (native/camwatch) asks CoreMediaIO if any camera "is running somewhere".
+//    It's started fresh for every check, since a long-running one can get stuck on an old answer.
 //  - Windows: reads the privacy "last used" registry entries Windows keeps for every app that uses the camera.
 //    An entry with a start time but a stop time of 0 means that app has the camera open right now.
-const { spawn, execFile } = require('child_process');
+const { execFile } = require('child_process');
 const path = require('path');
 const { EventEmitter } = require('events');
 
@@ -12,7 +13,6 @@ class CameraWatcher extends EventEmitter {
     this.app = app;
     this.inUse = false;
     this.timer = null;
-    this.proc = null;
   }
 
   _set(v) {
@@ -28,7 +28,6 @@ class CameraWatcher extends EventEmitter {
   }
 
   stop() {
-    if (this.proc) this.proc.kill();
     if (this.timer) clearInterval(this.timer);
   }
 
@@ -36,19 +35,18 @@ class CameraWatcher extends EventEmitter {
     const bin = this.app.isPackaged
       ? path.join(process.resourcesPath, 'camwatch')
       : path.join(__dirname, '..', 'native', 'camwatch');
-    const run = () => {
-      this.proc = spawn(bin, [], { stdio: ['ignore', 'pipe', 'ignore'] });
-      let buf = '';
-      this.proc.stdout.on('data', (d) => {
-        buf += d.toString();
-        const lines = buf.split('\n');
-        buf = lines.pop();
-        for (const l of lines) if (l.trim()) this._set(l.trim() === '1');
+    let busy = false;
+    const poll = () => {
+      if (busy) return;
+      busy = true;
+      execFile(bin, [], { timeout: 5000 }, (err, out) => {
+        busy = false;
+        if (err) return console.error('camwatch failed:', err.message);
+        this._set(out.trim() === '1');
       });
-      this.proc.on('exit', () => setTimeout(run, 3000)); // restart if it ever dies
-      this.proc.on('error', (e) => console.error('camwatch failed:', e.message));
     };
-    run();
+    poll();
+    this.timer = setInterval(poll, 2000);
   }
 
   _startWin() {
