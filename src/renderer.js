@@ -42,25 +42,32 @@ function resetPc() {
 }
 function newPc() {
   resetPc();
+  waitingSince = Date.now();
   pc = new RTCPeerConnection({ iceServers: [] }); // same LAN, no servers needed
   pc.onicecandidate = (e) => { if (e.candidate) homechat.signal({ candidate: e.candidate.toJSON() }); };
   pc.ontrack = (e) => { $('remote').srcObject = e.streams[0] || new MediaStream([e.track]); };
   pc.onconnectionstatechange = () => { console.log('[homechat] audio link', pc.connectionState); render(); };
   return pc;
 }
-homechat.onPeerConnected(async ({ iAmOfferer }) => {
-  if (!iAmOfferer) return resetPc(); // wait for their offer
+async function sendOffer() {
   newPc();
   const tr = pc.addTransceiver('audio', { direction: 'sendrecv' });
   sender = tr.sender;
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   homechat.signal({ sdp: pc.localDescription.toJSON() });
+}
+homechat.onPeerConnected(({ iAmOfferer }) => {
+  waitingSince = Date.now();
+  if (iAmOfferer) sendOffer();
+  else resetPc(); // wait for their offer
 });
 homechat.onPeerDisconnected(() => { stopTalking(); resetPc(); setIncoming(false); });
 homechat.onSignal(async (d) => {
   try {
-    if (d.sdp?.type === 'offer') {
+    if (d.restart) {
+      if (S?.offerer) sendOffer();
+    } else if (d.sdp?.type === 'offer') {
       newPc();
       await pc.setRemoteDescription(d.sdp);
       const tr = pc.getTransceivers()[0];
@@ -77,6 +84,18 @@ homechat.onSignal(async (d) => {
 });
 
 const audioReady = () => pc && pc.connectionState === 'connected' && sender;
+
+// If the audio link hasn't come up within 10s (say a firewall prompt was still open on the first try), start over.
+// The side that makes offers redoes it; the other side asks it to.
+let waitingSince = Date.now();
+setInterval(() => {
+  if (!S?.peer.online || audioReady()) { waitingSince = Date.now(); return; }
+  if (Date.now() - waitingSince < 10000) return;
+  waitingSince = Date.now();
+  console.log('[homechat] audio link stuck, retrying');
+  if (S.offerer) sendOffer();
+  else homechat.signal({ restart: true });
+}, 2000);
 
 // ---------- push to talk ----------
 function canTalk() {

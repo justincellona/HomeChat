@@ -56,6 +56,7 @@ function state() {
   return {
     me: { name: settings.name, status: myStatus(), camera: camera.inUse, dnd: settings.dnd },
     peer,
+    offerer: link.connected ? settings.id < link.conn.peerId : null,
     settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, alwaysOnTop: settings.alwaysOnTop },
     addresses: link.myAddresses(),
     notifyWhenFree,
