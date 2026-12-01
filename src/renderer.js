@@ -162,11 +162,12 @@ function stopTalking(immediate = false) {
     stopTimer = null;
     homechat.talk(false);
     if (sender) sender.replaceTrack(null).catch(() => {});
+    if (wasLive && !immediate) chirpEnd(); // now that they can't hear our mic anymore
     micTrack = null;
     keepMicWarm();
     render();
   };
-  if (wasLive && !immediate) { chirpEnd(); stopTimer = setTimeout(finish, TAIL_MS); }
+  if (wasLive && !immediate) stopTimer = setTimeout(finish, TAIL_MS);
   else finish();
   render();
 }
@@ -184,8 +185,12 @@ async function startRecording() {
   const rec = { chunks: [], started: 0, cancelled: false };
   recording = rec;
   $('ptt').classList.add('down');
+  // Beep first, before the mic is even open, so the recording doesn't pick it up.
+  chirpStart();
   try {
-    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // No echo cancellation: nothing else is playing while you record, and reacting to the beep is
+    // what made the "puff of air" at the start.
+    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
   } catch (e) {
     recording = null;
     $('ptt').classList.remove('down');
@@ -193,7 +198,17 @@ async function startRecording() {
   }
   if (rec.cancelled) { rec.stream.getTracks().forEach((t) => t.stop()); return; } // let go before the mic opened
   const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
-  rec.recorder = new MediaRecorder(rec.stream, { mimeType: mime, audioBitsPerSecond: 32000 });
+  // Record through a short fade-in, past the click of the mic switching on.
+  await ac.resume();
+  if (rec.cancelled) { rec.stream.getTracks().forEach((t) => t.stop()); return; }
+  rec.src = ac.createMediaStreamSource(rec.stream);
+  const fade = ac.createGain(), t = ac.currentTime;
+  fade.gain.setValueAtTime(0, t);
+  fade.gain.setValueAtTime(0, t + 0.15);
+  fade.gain.linearRampToValueAtTime(1, t + 0.25);
+  const out = ac.createMediaStreamDestination();
+  rec.src.connect(fade).connect(out);
+  rec.recorder = new MediaRecorder(out.stream, { mimeType: mime, audioBitsPerSecond: 32000 });
   rec.recorder.ondataavailable = (e) => { if (e.data.size) rec.chunks.push(e.data); };
   rec.recorder.onstop = () => finishRecording(rec);
   rec.recorder.start(250);
@@ -202,7 +217,6 @@ async function startRecording() {
     if ((performance.now() - rec.started) / 1000 >= MAX_MESSAGE_SECS) stopRecording();
     render();
   }, 250);
-  chirpStart();
   $('ptt').classList.add('live');
   render();
 }
@@ -213,10 +227,11 @@ function stopRecording() {
   $('ptt').classList.remove('down', 'live');
   if (!rec.recorder) { rec.cancelled = true; return render(); }
   clearInterval(rec.timer);
-  chirpEnd();
   rec.dur = (performance.now() - rec.started) / 1000;
   rec.recorder.stop();
+  rec.src.disconnect();
   rec.stream.getTracks().forEach((t) => t.stop());
+  chirpEnd(); // after the mic is off, so it isn't recorded
   render();
 }
 async function finishRecording(rec) {
