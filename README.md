@@ -55,6 +55,8 @@ npm run dist:mac && npm run dist:win   # build installers into dist/
 npm run release -- x.y.z "- What changed"   # bump, build, commit, push and publish a GitHub release
 ```
 
+Mac builds are signed with a self-made "HomeChat Code Signing" certificate from the login keychain when it's there (see `scripts/sign-mac.js`), so macOS keeps HomeChat's permissions across updates. Without it, builds are ad-hoc signed.
+
 Releases must include `latest.yml` and the `.blockmap`; the Windows updater reads them. `npm run release` uploads them.
 
 To test two copies on one machine: `HOMECHAT_PROFILE=b HOMECHAT_PORT=47812 npm start`.

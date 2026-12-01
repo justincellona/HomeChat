@@ -80,7 +80,8 @@
     "portable": {
       "artifactName": "HomeChat-${version}-portable.${ext}"
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "afterSign": "scripts/sign-mac.js"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
