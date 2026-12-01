@@ -188,9 +188,10 @@ function createMini() {
     ...pos, width: MINI_W, height: MINI_H, frame: false, transparent: true, resizable: false, movable: true,
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false,
     alwaysOnTop: true, show: false, title: 'HomeChat mini',
-    // Mac: a non-activating "panel" can be clicked without switching to HomeChat (it must be focusable for
-    // that). Windows: not focusable, so clicking it doesn't take focus from the app you're in.
-    ...(process.platform === 'darwin' ? { type: 'panel', focusable: true } : { focusable: false }),
+    // Mac: a non-activating "panel", so clicking it doesn't switch to HomeChat. Focusable everywhere: on
+    // Windows a window that can't take focus didn't get its clicks or drags at all.
+    focusable: true,
+    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
   mini.setAlwaysOnTop(true, 'floating');
@@ -199,7 +200,7 @@ function createMini() {
   mini.once('ready-to-show', updateMiniVisibility);
   mini.on('closed', () => { mini = null; });
   // The pill is a native drag area (see mini.html); remember where it was left.
-  mini.on('moved', () => { if (!mini) return; const [x, y] = mini.getPosition(); settings.miniPos = { x, y }; saveSettings(); });
+  mini.on('moved', () => { if (!mini) return; const [x, y] = mini.getPosition(); settings.miniPos = { x, y }; saveSettings(); giveBackFocus(); });
 }
 // The mini window shows only while the full window isn't in front (hidden, minimized or behind other apps).
 let miniVisTimer = null;
@@ -217,7 +218,12 @@ function setMini(on) {
   if (on) createMini(); else if (mini) mini.destroy();
   pushState();
 }
-ipcMain.on('mini-ptt', (_e, on) => win?.webContents.send('ptt', { src: 'mini', on: !!on }));
+// Windows: using the mini window gives it keyboard focus; afterwards, hand focus back to the app you
+// were in (blur() moves it to the next window underneath). The Mac panel never takes it.
+function giveBackFocus() {
+  if (process.platform === 'win32' && mini && !mini.isDestroyed() && mini.isFocused()) mini.blur();
+}
+ipcMain.on('mini-ptt', (_e, on) => { win?.webContents.send('ptt', { src: 'mini', on: !!on }); if (!on) giveBackFocus(); });
 ipcMain.on('open-main', showWindow);
 ipcMain.on('activity', (_e, a) => { activity = a || {}; pushState(); });
 
