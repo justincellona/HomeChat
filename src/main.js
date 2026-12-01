@@ -75,7 +75,7 @@ function state() {
     peerKnown: !!settings.lastPeerName,
     lastPeerName: settings.lastPeerName || '',
     messages: msgs ? msgs.list() : [],
-    outboxCount: msgs ? msgs.outbox.length : 0,
+    outbox: msgs ? msgs.listOutbox() : [],
     platform: process.platform,
     localNetworkBlocked,
     firstRun,
@@ -384,6 +384,7 @@ ipcMain.handle('vm-send', (_e, { data, dur, mime }) => {
 ipcMain.handle('vm-audio', (_e, id) => msgs.audio(id));
 ipcMain.on('vm-heard', (_e, id) => { msgs.markHeard(id); pushState(); });
 ipcMain.on('vm-delete', (_e, id) => { msgs.remove(id); pushState(); });
+ipcMain.on('vm-unsend', (_e, id) => { msgs.unsend(id); pushState(); });
 
 // Dev only: HOMECHAT_SNAP=/path/to.png saves a screenshot of the window a few seconds after launch.
 if (process.env.HOMECHAT_SNAP) app.whenReady().then(() => setTimeout(async () => {

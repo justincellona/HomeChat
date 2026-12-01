@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('homechat', {
   voiceMessageAudio: (id) => ipcRenderer.invoke('vm-audio', id),
   markHeard: (id) => ipcRenderer.send('vm-heard', id),
   deleteMessage: (id) => ipcRenderer.send('vm-delete', id),
+  unsendMessage: (id) => ipcRenderer.send('vm-unsend', id),
   onVmWaiting: (cb) => ipcRenderer.on('vm-waiting', () => cb()),
   onVmDelivered: (cb) => ipcRenderer.on('vm-delivered', () => cb()),
 });

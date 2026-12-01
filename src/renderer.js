@@ -234,7 +234,7 @@ homechat.onVmWaiting(() => { ac.resume(); tone(880, 0, 0.12, 0.08, 'sine'); tone
 const player = new Audio();
 let playingId = null;
 player.onended = () => { playingId = null; renderInbox(); };
-async function togglePlay(id) {
+async function togglePlay(id, received = true) {
   if (playingId === id) { player.pause(); playingId = null; return renderInbox(); }
   const a = await homechat.voiceMessageAudio(id);
   if (!a) return;
@@ -242,7 +242,7 @@ async function togglePlay(id) {
   player.src = URL.createObjectURL(new Blob([a.data], { type: a.mime }));
   playingId = id;
   player.play();
-  homechat.markHeard(id);
+  if (received) homechat.markHeard(id);
   renderInbox();
 }
 const ICON_PLAY = '<svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>';
@@ -250,20 +250,47 @@ const ICON_X = '<svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" str
 const ICON_PAUSE = '<svg viewBox="0 0 12 12"><path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" fill="currentColor"/></svg>';
 function renderInbox() {
   const list = S?.messages || [];
-  $('inbox').classList.toggle('show', list.length > 0);
-  document.body.classList.toggle('has-inbox', list.length > 0);
+  const out = S?.outbox || [];
+  $('inbox').classList.toggle('show', list.length + out.length > 0);
+  document.body.classList.toggle('has-inbox', list.length + out.length > 0);
+  $('inbox').querySelector('.inbox-head').style.display = list.length ? '' : 'none';
+  $('outHead').style.display = out.length ? '' : 'none';
+  const to = S?.peer.name || S?.lastPeerName;
+  $('outTitle').textContent = to ? `Waiting for ${to}` : 'Waiting to send';
+  $('outCount').textContent = out.length;
+  $('outList').innerHTML = out.map((m) => `<li class="${playingId === m.id ? 'playing' : ''}" data-id="${esc(m.id)}">
+      <button class="play" data-act="play" title="Play">${playingId === m.id ? ICON_PAUSE : ICON_PLAY}</button>
+      <div class="meta"><b>${fmtDur(m.dur)}</b><small>${msgWhen(m.ts)}</small></div>
+      <button class="del" data-act="del" title="Don't send">${ICON_X}</button></li>`).join('');
   const unheard = list.filter((m) => !m.heard).length;
   $('inboxBadge').textContent = unheard ? `${unheard} new` : '';
   $('inboxBadge').style.display = unheard ? '' : 'none';
   $('inboxList').innerHTML = list.map((m) => {
-    const when = new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const day = new Date(m.ts).toDateString() === new Date().toDateString() ? '' : new Date(m.ts).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ';
     return `<li class="${m.heard ? '' : 'new'} ${playingId === m.id ? 'playing' : ''}" data-id="${esc(m.id)}">
       <button class="play" data-act="play" title="Play">${playingId === m.id ? ICON_PAUSE : ICON_PLAY}</button>
-      <div class="meta"><b>${esc(m.from || 'Message')}</b><small>${day}${when} · ${fmtDur(m.dur)}</small></div>
+      <div class="meta"><b>${esc(m.from || 'Message')}</b><small>${msgWhen(m.ts)} · ${fmtDur(m.dur)}</small></div>
       <button class="del" data-act="del" title="Delete">${ICON_X}</button></li>`;
   }).join('');
+  updateInboxFade();
 }
+function msgWhen(ts) {
+  const when = new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = new Date(ts).toDateString() === new Date().toDateString() ? '' : new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ';
+  return day + when;
+}
+// Fade the bottom of the message card while there's more to scroll to.
+function updateInboxFade() {
+  const el = $('inboxScroll');
+  el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+}
+$('inboxScroll').addEventListener('scroll', updateInboxFade);
+window.addEventListener('resize', updateInboxFade);
+$('outList').addEventListener('click', (e) => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const id = btn.closest('li').dataset.id;
+  if (btn.dataset.act === 'play') togglePlay(id, false);
+  else { if (playingId === id) { player.pause(); playingId = null; } homechat.unsendMessage(id); }
+});
 $('inboxList').addEventListener('click', (e) => {
   const btn = e.target.closest('button'); if (!btn) return;
   const id = btn.closest('li').dataset.id;
@@ -377,11 +404,10 @@ function render() {
     + '<button class="linkbtn" id="fixLan">Open Settings</button> and turn on HomeChat under <b>Local Network</b>.';
   else if (p.online && p.status === 'meeting') hint = `<b>${esc(pname)}</b> is in a meeting. Leave a voice message and they'll hear it after.`
     + (S.notifyWhenFree ? `<span class="sub">You'll get a notification when they're free</span>` : '');
-  else if (!p.online && S.peerKnown) hint = `<b>${away}</b>'s computer isn't connected. Messages are delivered when it's back.`;
+  else if (!p.online && S.peerKnown) hint = `<b>${away}</b> is offline. Messages go out as soon as their computer is back.`;
   else if (!p.online) hint = 'Open HomeChat on the other computer. Both need to be on the same Wi‑Fi.';
   else if (!audioReady()) hint = 'Connecting…';
   else hint = S.talkKey?.status === 'on' ? `Hold the button or <kbd>space</kbd>, or hold <kbd>${esc(S.talkKey.label)}</kbd> from any app.` : 'Hold the button, or hold <kbd>space</kbd>.';
-  if (S.outboxCount && !recording && !talking && !toast) hint += `<span class="sub">${S.outboxCount} message${S.outboxCount > 1 ? 's' : ''} waiting to be delivered</span>`;
   $('hint').innerHTML = hint;
   renderInbox();
   renderUpdate();

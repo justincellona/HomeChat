@@ -62,7 +62,7 @@
   #notify { display: none; }
 
   /* ---------- the big button ---------- */
-  .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; position: relative; }
+  .stage { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; position: relative; }
   .ptt-wrap { --size: 156px; position: relative; width: calc(var(--size) + 28px); height: calc(var(--size) + 28px); display: grid; place-items: center; flex: none; }
   body.has-inbox .ptt-wrap { --size: 120px; }
   .ptt-wrap::before { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: 0;
@@ -105,13 +105,17 @@
   .incoming .who { font-size: 15px; font-weight: 600; }
 
   /* ---------- voice messages ---------- */
-  .inbox { display: none; padding: 6px; flex: none; }
-  .inbox.show { display: block; }
+  /* The card takes whatever room the talk button leaves and scrolls inside it. */
+  .inbox { display: none; padding: 6px; flex: 0 1 auto; min-height: 0; flex-direction: column; }
+  .inbox.show { display: flex; }
+  .inbox-scroll { min-height: 0; overflow-y: auto; }
+  /* More below: fade the bottom edge instead of cutting a row in half. */
+  .inbox-scroll.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
   .inbox-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px; }
   .inbox-head h4 { margin: 0; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
   .badge { background: var(--msg); color: #fff; font-size: 10.5px; font-weight: 700; border-radius: 10px; padding: 1px 7px; }
-  .inbox ul { list-style: none; margin: 0; padding: 0; max-height: 138px; overflow-y: auto; }
-  .inbox li { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; }
+  .inbox ul { list-style: none; margin: 0; padding: 0; }
+  .inbox li { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 10px; }
   .inbox li:hover { background: var(--card-hover); }
   .inbox .play { width: 28px; height: 28px; flex: none; border-radius: 50%; border: none; cursor: pointer;
     background: color-mix(in srgb, var(--msg) 18%, transparent); color: var(--msg); display: grid; place-items: center; }
@@ -129,6 +133,14 @@
   .inbox li:hover .del { opacity: 1; }
   .inbox .del:hover { color: var(--text); background: #2c3039; }
   .inbox .del svg { width: 12px; height: 12px; }
+  /* Waiting to send: quieter than received messages (gray, not blue), and the name is in the heading. */
+  .inbox ul + .out-head { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .inbox ul:empty + .out-head { margin-top: 0; border-top: 0; padding-top: 6px; }
+  .count { color: var(--muted); background: #2a2e37; font-size: 10.5px; font-weight: 700; border-radius: 10px; padding: 1px 7px; }
+  .inbox ul.out .play { background: #2a2e37; color: var(--muted); }
+  .inbox ul.out li:hover .play, .inbox ul.out li.playing .play { background: var(--msg); color: #fff; }
+  .inbox ul.out .meta b { font-variant-numeric: tabular-nums; }
+  .inbox ul.out .del { opacity: .6; }
 
   /* ---------- you ---------- */
   .me { display: flex; align-items: center; gap: 8px; padding: 8px 6px 8px 14px; flex: none; }
@@ -206,8 +218,12 @@
   </div>
 
   <div class="card inbox" id="inbox">
+    <div class="inbox-scroll" id="inboxScroll">
     <div class="inbox-head"><h4>Voice messages</h4><span class="badge" id="inboxBadge"></span></div>
     <ul id="inboxList"></ul>
+    <div class="inbox-head out-head" id="outHead"><h4 id="outTitle">Waiting to send</h4><span class="count" id="outCount"></span></div>
+    <ul id="outList" class="out"></ul>
+    </div>
   </div>
 
   <div class="card me">

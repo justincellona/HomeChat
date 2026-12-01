@@ -49,6 +49,19 @@ class Messages {
   }
   resetInflight() { this.inflight.clear(); }
 
+  // Delete a message we haven't delivered yet, so it's never sent. (One already on its way can't be
+  // called back; if it arrives anyway, its confirmation is simply ignored.)
+  unsend(id) {
+    const i = this.outbox.findIndex((m) => m.id === id);
+    if (i === -1) return false;
+    this.outbox.splice(i, 1);
+    this.inflight.delete(id);
+    try { fs.unlinkSync(this._file(id)); } catch {}
+    this._save();
+    return true;
+  }
+  listOutbox() { return this.outbox.slice().sort((a, b) => b.ts - a.ts).map(({ id, ts, dur }) => ({ id, ts, dur })); }
+
   ack(id) {
     const i = this.outbox.findIndex((m) => m.id === id);
     if (i === -1) return false;
@@ -75,8 +88,8 @@ class Messages {
     return true;
   }
 
-  audio(id) {
-    const m = this.inbox.find((x) => x.id === id);
+  audio(id) { // a received message, or one of ours still waiting to send
+    const m = this.inbox.find((x) => x.id === id) || this.outbox.find((x) => x.id === id);
     if (!m) return null;
     try { return { data: fs.readFileSync(this._file(id)), mime: m.mime }; } catch { return null; }
   }
