@@ -650,11 +650,14 @@ $('settingsBtn').addEventListener('click', () => {
   $('sVersion').textContent = S.version;
   $('settings').showModal();
 });
-// Switches and the talk key apply the moment they change; typed fields are saved when Settings
-// closes, however it's closed (Done, Escape).
+// Everything saves by itself: switches and pickers the moment they change, typed fields when you
+// click away from them (or press Return). Closing Settings saves them too, in case one is still focused.
 $('sMini').addEventListener('change', (e) => homechat.saveSettings({ mini: e.target.checked }));
 $('sKey').addEventListener('change', (e) => homechat.saveSettings({ talkKey: e.target.value }));
-$('sDone').addEventListener('click', () => $('settings').close());
+$('sName').addEventListener('change', (e) => homechat.saveSettings({ name: e.target.value }));
+$('sChannel').addEventListener('change', (e) => homechat.saveSettings({ channel: e.target.value }));
+$('sHost').addEventListener('change', (e) => homechat.saveSettings({ peerHost: e.target.value }));
+$('sBack').addEventListener('click', () => $('settings').close());
 $('settings').addEventListener('close', () => {
   resetMicTest();
   homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value });

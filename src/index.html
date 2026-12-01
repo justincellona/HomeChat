@@ -164,7 +164,11 @@
   dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 18px; width: calc(100% - 32px); max-width: 320px;
     max-height: calc(100vh - 24px); overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
   dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog h3 { margin: 0 0 14px; font-size: 15px; font-weight: 650; }
+  .dlg-head { display: flex; align-items: center; gap: 4px; margin: -6px 0 14px -8px; }
+  dialog h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .back { width: 30px; height: 30px; flex: none; border-radius: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+  .back:hover { background: var(--card-hover); color: var(--text); }
+  .back svg { width: 18px; height: 18px; }
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
   dialog input[type=text] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font: inherit; user-select: text; }
@@ -197,10 +201,6 @@
   .advanced summary:hover { color: var(--text); }
   .adv-body { padding-top: 12px; }
   .adv-body .field:last-child { margin-bottom: 0; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-  .actions button { border-radius: 9px; padding: 7px 14px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
-  .actions button:hover { background: var(--card-hover); }
-  .actions button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -251,10 +251,15 @@
   <audio id="remote" autoplay muted></audio>
 
   <dialog id="settings">
-    <h3>Settings</h3>
+    <div class="dlg-head">
+      <button class="back" id="sBack" title="Back" aria-label="Back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h3>Settings</h3>
+    </div>
     <div class="field">
       <label for="sName">Your name</label>
-      <input type="text" id="sName" maxlength="40">
+      <input type="text" id="sName" maxlength="40" autofocus>
     </div>
     <label class="toggle"><input type="checkbox" id="sMini"> Show mini window</label>
     <details class="advanced" id="sAdvanced">
@@ -287,7 +292,6 @@
       </div>
     </details>
     <div class="about">HomeChat <span id="sVersion"></span> · <span id="sUpdateArea"></span></div>
-    <div class="actions"><button class="primary" id="sDone">Done</button></div>
   </dialog>
 
   <script src="renderer.js"></script>
