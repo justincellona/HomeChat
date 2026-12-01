@@ -16,7 +16,10 @@
     "productName": "HomeChat",
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/uiohook-napi/build/**",
+      "!node_modules/uiohook-napi/src/**",
+      "!node_modules/uiohook-napi/libuiohook/**"
     ],
     "mac": {
       "target": [
@@ -40,7 +43,8 @@
       },
       "identity": "-",
       "hardenedRuntime": false,
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/uiohook-napi/**/*.node"
     },
     "win": {
       "target": [
@@ -75,10 +79,12 @@
     ],
     "portable": {
       "artifactName": "HomeChat-${version}-portable.${ext}"
-    }
+    },
+    "npmRebuild": false
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "uiohook-napi": "^1.5.5",
     "ws": "^8.23.1"
   },
   "devDependencies": {

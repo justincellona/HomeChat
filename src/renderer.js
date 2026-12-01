@@ -278,6 +278,15 @@ function buttonMode() {
   return 'off';
 }
 let pressMode = null;
+// Several things can hold the button: the mouse, space, the global talk key, the mini window.
+// It's pressed while any of them is down.
+const holders = new Set();
+function hold(src, on) {
+  const was = holders.size > 0;
+  if (on) holders.add(src); else holders.delete(src);
+  if (!was && holders.size) press();
+  else if (was && !holders.size) release();
+}
 function press() {
   pressMode = buttonMode();
   if (pressMode === 'talk') startTalking();
@@ -290,18 +299,19 @@ function release() {
 }
 
 const ptt = $('ptt');
-ptt.addEventListener('pointerdown', (e) => { ptt.setPointerCapture(e.pointerId); press(); });
-ptt.addEventListener('pointerup', release);
-ptt.addEventListener('pointercancel', release);
-ptt.addEventListener('lostpointercapture', release);
+ptt.addEventListener('pointerdown', (e) => { ptt.setPointerCapture(e.pointerId); hold('mouse', true); });
+ptt.addEventListener('pointerup', () => hold('mouse', false));
+ptt.addEventListener('pointercancel', () => hold('mouse', false));
+ptt.addEventListener('lostpointercapture', () => hold('mouse', false));
+homechat.onPtt(({ src, on }) => hold(src, on)); // the global talk key and the mini window
 let spaceDown = false;
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || $('settings').open || e.target.closest?.('button.play, button.del')) return;
   e.preventDefault();
-  if (!spaceDown) { spaceDown = true; press(); }
+  if (!spaceDown) { spaceDown = true; hold('space', true); }
 });
-window.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceDown) { spaceDown = false; release(); } });
-window.addEventListener('blur', () => { if (spaceDown) { spaceDown = false; release(); } });
+window.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceDown) { spaceDown = false; hold('space', false); } });
+window.addEventListener('blur', () => { if (spaceDown) { spaceDown = false; hold('space', false); } });
 window.addEventListener('focus', () => homechat.stopFlash());
 
 // ---------- incoming ----------
@@ -367,11 +377,13 @@ function render() {
   else if (!p.online && S.peerKnown) hint = `<b>${away}</b>'s computer isn't connected. Messages are delivered when it's back.`;
   else if (!p.online) hint = 'Open HomeChat on the other computer. Both need to be on the same Wi‑Fi.';
   else if (!audioReady()) hint = 'Connecting…';
-  else hint = 'Hold the button, or hold <kbd>space</kbd>.';
+  else hint = S.talkKey?.status === 'on' ? `Hold the button or <kbd>space</kbd>, or hold <kbd>${esc(S.talkKey.label)}</kbd> from any app.` : 'Hold the button, or hold <kbd>space</kbd>.';
   if (S.outboxCount && !recording && !talking && !toast) hint += `<span class="sub">${S.outboxCount} message${S.outboxCount > 1 ? 's' : ''} waiting to be delivered</span>`;
   $('hint').innerHTML = hint;
   renderInbox();
   renderUpdate();
+  renderTalkKey();
+  reportActivity(mode);
 
   $('incoming').classList.toggle('show', incomingAllowed);
   $('incomingWho').textContent = `${pname} is talking…`;
@@ -381,6 +393,30 @@ function render() {
   n.classList.toggle('on', S.notifyWhenFree);
   n.title = S.notifyWhenFree ? "You'll be notified when they're free (click to cancel)" : "Notify me when they're free";
 }
+// Tell the main process what we're doing, for the mini window.
+let lastActivity = '';
+function reportActivity(mode) {
+  const a = { talking: !!talking, recording: !!recording, incoming: !!incomingAllowed, mode };
+  const j = JSON.stringify(a);
+  if (j !== lastActivity) { lastActivity = j; homechat.reportActivity(a); }
+}
+
+// ---------- talk key (Settings → Advanced) ----------
+function renderTalkKey() {
+  const k = S.talkKey;
+  if (!k) return;
+  const sel = $('sKey');
+  if (!sel.options.length) {
+    for (const c of k.choices) sel.add(new Option(c.label, c.id));
+    sel.add(new Option('Off', 'off'));
+  }
+  $('sKeyNote').innerHTML = k.status === 'needs-permission'
+    ? 'Your Mac needs to allow HomeChat to see this key. <button class="linkbtn" id="sKeyAllow">Allow…</button> then turn on HomeChat under <b>Accessibility</b>.'
+    : k.status === 'error' ? "Couldn't watch the keyboard. Try another key, or restart HomeChat."
+    : 'Hold it to talk from any app, even when HomeChat is in the background.';
+}
+$('sKeyNote').addEventListener('click', (e) => { if (e.target.id === 'sKeyAllow') homechat.askTalkKeyPermission(); });
+
 // ---------- updates (shown at the bottom of Settings; a dot on the gear when there's one) ----------
 let updateNoteTimer = null;
 function renderUpdate() {
@@ -431,6 +467,9 @@ $('settingsBtn').addEventListener('click', () => {
   $('sChannel').value = S.settings.channel;
   $('sHost').value = S.settings.peerHost;
   $('sTop').checked = S.settings.alwaysOnTop;
+  $('sMini').checked = S.settings.mini;
+  renderTalkKey();
+  $('sKey').value = S.settings.talkKey;
   // Advanced starts open only when something in it was changed from the default.
   $('sAdvanced').open = S.settings.channel !== 'home' || !!S.settings.peerHost;
   $('myIps').textContent = S.addresses.join(', ') || 'unknown';
@@ -439,6 +478,6 @@ $('settingsBtn').addEventListener('click', () => {
 });
 $('sCancel').addEventListener('click', () => $('settings').close());
 $('sSave').addEventListener('click', () => {
-  homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value, alwaysOnTop: $('sTop').checked });
+  homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value, alwaysOnTop: $('sTop').checked, mini: $('sMini').checked, talkKey: $('sKey').value });
   $('settings').close();
 });

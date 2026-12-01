@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, Notification, session, systemPreferences, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, Notification, session, systemPreferences, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -9,6 +9,7 @@ const { Link } = require('./link');
 const { dotPng } = require('./dot');
 const { Messages } = require('./messages');
 const { Updater } = require('./updater');
+const { TalkKey, defaultKey } = require('./talkkey');
 
 // Let WebRTC use plain LAN IPs (Chromium hides them behind .local names by default, which can fail on Windows).
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
@@ -35,6 +36,8 @@ function loadSettings() {
   settings.peerHost ??= '';
   settings.dnd ??= false;
   settings.alwaysOnTop ??= false;
+  settings.mini ??= true;
+  settings.talkKey ??= defaultKey();
   saveSettings();
 }
 function saveSettings() {
@@ -46,6 +49,9 @@ function saveSettings() {
 const camera = new CameraWatcher(app);
 const link = new Link(() => settings);
 let updater; // created once the app is ready
+const talkKey = new TalkKey();
+let mini = null;      // the small always-on-top status window
+let activity = {};    // what the main window is doing: { talking, recording, incoming, mode }
 let peer = { online: false, name: '', status: 'offline' };
 let win, tray;
 let notifyWhenFree = false;
@@ -61,7 +67,9 @@ function state() {
     me: { name: settings.name, status: myStatus(), camera: camera.inUse, busyWhy: camera.why, dnd: settings.dnd },
     peer,
     offerer: link.connected ? settings.id < link.conn.peerId : null,
-    settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, alwaysOnTop: settings.alwaysOnTop },
+    settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, alwaysOnTop: settings.alwaysOnTop, mini: settings.mini, talkKey: settings.talkKey },
+    talkKey: talkKey.info(),
+    activity,
     addresses: link.myAddresses(),
     notifyWhenFree,
     peerKnown: !!settings.lastPeerName,
@@ -78,7 +86,9 @@ function state() {
 
 function pushState() {
   checkMyStatusChange();
-  if (win && !win.isDestroyed()) win.webContents.send('state', state());
+  const st = state();
+  if (win && !win.isDestroyed()) win.webContents.send('state', st);
+  if (mini && !mini.isDestroyed()) mini.webContents.send('state', st);
   updateTray();
   const unheard = msgs ? msgs.unheard.length : 0;
   app.setBadgeCount?.(unheard);
@@ -100,7 +110,7 @@ function notify(title, body) {
   const n = new Notification({ title, body });
   n.on('click', showWindow);
   n.show();
-  if (win && (!win.isVisible() || win.isMinimized())) win.showInactive();
+  revealMain();
   if (process.platform === 'darwin') app.dock?.bounce('informational');
   else win?.flashFrame(true);
 }
@@ -149,6 +159,7 @@ function updateTray() {
     { type: 'separator' },
     { label: 'Busy', type: 'checkbox', checked: settings.dnd || camera.inUse, enabled: !camera.inUse, click: (i) => setDnd(i.checked) },
     { label: 'Open HomeChat', click: showWindow },
+    { label: 'Mini Window', type: 'checkbox', checked: settings.mini, click: (i) => setMini(i.checked) },
     updateMenuItem(),
     { type: 'separator' },
     { label: 'Quit HomeChat', click: () => { quitting = true; app.quit(); } },
@@ -163,14 +174,72 @@ function updateMenuItem() {
   return { label: 'Check for Updates…', enabled: !!updater && u.status !== 'checking', click: () => { showWindow(); updater.check(true); } };
 }
 
+// ---------- mini window ----------
+const MINI_W = 214, MINI_H = 54;
+function miniPosition() {
+  const p = settings.miniPos;
+  if (p && screen.getAllDisplays().some((d) => { const a = d.workArea; return p.x >= a.x - 20 && p.y >= a.y - 20 && p.x + MINI_W <= a.x + a.width + 20 && p.y + MINI_H <= a.y + a.height + 20; })) return p;
+  const a = screen.getPrimaryDisplay().workArea; // default: bottom-right corner
+  return { x: a.x + a.width - MINI_W - 16, y: a.y + a.height - MINI_H - 16 };
+}
+function createMini() {
+  if (mini && !mini.isDestroyed()) return;
+  const pos = miniPosition();
+  mini = new BrowserWindow({
+    ...pos, width: MINI_W, height: MINI_H, frame: false, transparent: true, resizable: false, movable: true,
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false,
+    alwaysOnTop: true, show: false, title: 'HomeChat mini',
+    // Mac: a non-activating "panel" can be clicked without switching to HomeChat (it must be focusable for
+    // that). Windows: not focusable, so clicking it doesn't take focus from the app you're in.
+    ...(process.platform === 'darwin' ? { type: 'panel', focusable: true } : { focusable: false }),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
+  });
+  mini.setAlwaysOnTop(true, 'floating');
+  if (process.platform === 'darwin') mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  mini.loadFile(path.join(__dirname, 'mini.html'));
+  mini.once('ready-to-show', updateMiniVisibility);
+  mini.on('closed', () => { mini = null; });
+  // The pill is a native drag area (see mini.html); remember where it was left.
+  mini.on('moved', () => { if (!mini) return; const [x, y] = mini.getPosition(); settings.miniPos = { x, y }; saveSettings(); });
+}
+// The mini window shows only while the full window isn't in front (hidden, minimized or behind other apps).
+let miniVisTimer = null;
+function updateMiniVisibility() {
+  clearTimeout(miniVisTimer);
+  miniVisTimer = setTimeout(() => { // a short pause so switching windows doesn't make it flicker
+    if (!mini || mini.isDestroyed()) return;
+    const mainInFront = win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused();
+    if (mainInFront) mini.hide();
+    else if (!mini.isVisible()) mini.showInactive();
+  }, 150);
+}
+function setMini(on) {
+  settings.mini = on; saveSettings();
+  if (on) createMini(); else if (mini) mini.destroy();
+  pushState();
+}
+ipcMain.on('mini-ptt', (_e, on) => win?.webContents.send('ptt', { src: 'mini', on: !!on }));
+ipcMain.on('open-main', showWindow);
+ipcMain.on('activity', (_e, a) => { activity = a || {}; pushState(); });
+
 function setDnd(v) {
   settings.dnd = v; saveSettings(); announce(); pushState();
 }
 
+// Whether the full window should be on screen. macOS sometimes brings it back by itself when HomeChat
+// becomes the active app (e.g. after a click on the mini window); if it wasn't asked for, it goes away again.
+let mainWanted = true;
 function showWindow() {
   if (!win) return;
+  mainWanted = true;
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
+}
+// Something is happening (they're talking, a message arrived): bring the full window up without taking
+// focus. The mini window already shows it, so this is only needed when it's turned off.
+function revealMain() {
+  if (!win || (mini && !mini.isDestroyed())) return;
+  if (!win.isVisible() || win.isMinimized()) { mainWanted = true; win.showInactive(); }
 }
 
 function createWindow() {
@@ -181,13 +250,15 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, 'index.html'));
+  for (const ev of ['focus', 'blur', 'minimize', 'restore', 'show', 'hide']) win.on(ev, updateMiniVisibility);
   // Closing the window just hides it — the app keeps running in the menu bar / tray.
-  win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  win.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWanted = false; win.hide(); } });
+  win.on('show', () => { if (!mainWanted) win.hide(); });
 }
 
 app.on('second-instance', showWindow);
 app.on('activate', showWindow);
-app.on('before-quit', () => { quitting = true; camera.stop(); });
+app.on('before-quit', () => { quitting = true; camera.stop(); talkKey.stop(); });
 
 app.whenReady().then(async () => {
   loadSettings();
@@ -205,6 +276,12 @@ app.whenReady().then(async () => {
   tray = new Tray(trayIcon('offline'));
   tray.on('click', () => { if (process.platform === 'win32') showWindow(); });
   createWindow();
+
+  if (settings.mini) createMini();
+  talkKey.on('change', pushState);
+  talkKey.on('down', () => win?.webContents.send('ptt', { src: 'key', on: true }));
+  talkKey.on('up', () => win?.webContents.send('ptt', { src: 'key', on: false }));
+  win.webContents.once('did-finish-load', () => talkKey.setKey(settings.talkKey));
 
   updater = new Updater();
   updater.on('change', pushState);
@@ -258,7 +335,7 @@ app.whenReady().then(async () => {
       const allowed = myStatus() !== 'meeting';
       win.webContents.send('talk', { on: !!m.on, allowed });
       if (m.on && allowed) {
-        if (!win.isVisible() || win.isMinimized()) win.showInactive();
+        revealMain();
         if (process.platform === 'darwin') app.dock?.bounce('informational');
         else win.flashFrame(true);
       }
@@ -283,6 +360,8 @@ ipcMain.on('save-settings', (_e, s) => {
   settings.peerHost = String(s.peerHost || '').trim();
   settings.alwaysOnTop = !!s.alwaysOnTop;
   win.setAlwaysOnTop(settings.alwaysOnTop);
+  if (s.talkKey && s.talkKey !== settings.talkKey) { settings.talkKey = String(s.talkKey); talkKey.setKey(settings.talkKey); }
+  if (typeof s.mini === 'boolean' && s.mini !== settings.mini) setMini(s.mini);
   saveSettings();
   if (channelChanged && link.conn) link.conn.ws.close();
   announce();
@@ -291,6 +370,7 @@ ipcMain.on('save-settings', (_e, s) => {
 ipcMain.on('open-local-network-settings', () => {
   shell.openExternal('x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork');
 });
+ipcMain.on('talk-key-permission', () => talkKey.askPermission());
 ipcMain.on('update-check', () => updater?.check(true));
 ipcMain.on('update-act', () => { if (updater?.state.status === 'ready') quitting = true; updater?.act(); });
 ipcMain.on('update-dismiss', () => updater?.dismiss());
