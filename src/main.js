@@ -175,7 +175,7 @@ function updateMenuItem() {
 }
 
 // ---------- mini window ----------
-const MINI_W = 214, MINI_H = 54;
+const MINI_W = 256, MINI_H = 64;
 function miniPosition() {
   const p = settings.miniPos;
   if (p && screen.getAllDisplays().some((d) => { const a = d.workArea; return p.x >= a.x - 20 && p.y >= a.y - 20 && p.x + MINI_W <= a.x + a.width + 20 && p.y + MINI_H <= a.y + a.height + 20; })) return p;

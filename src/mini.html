@@ -11,10 +11,10 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
-    font: 12.5px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font: 14px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased; user-select: none; color: var(--text); }
   body { padding: 6px; }
-  .pill { height: 100%; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 7px;
+  .pill { height: 100%; display: flex; align-items: center; gap: 11px; padding: 0 7px 0 8px;
     background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--line); border-radius: 999px;
     box-shadow: 0 4px 14px rgba(0,0,0,.35); cursor: default; transition: border-color .15s, box-shadow .15s;
     -webkit-app-region: drag; }
@@ -22,22 +22,22 @@
   /* No focus ring: the mini window is only used with the mouse (and macOS draws it in your accent color). */
   button:focus, button:focus-visible { outline: none; }
   .pill.incoming { border-color: var(--talk); box-shadow: 0 0 0 2px color-mix(in srgb, var(--talk) 35%, transparent), 0 4px 14px rgba(0,0,0,.35); }
-  .avatar { position: relative; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #2a2e37;
-    display: grid; place-items: center; font-weight: 650; font-size: 13px; color: #c9ccd3; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+  .avatar { position: relative; width: 38px; height: 38px; flex: none; border-radius: 50%; background: #2a2e37;
+    display: grid; place-items: center; font-weight: 650; font-size: 15px; color: #c9ccd3; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
   .avatar:hover { background: #343944; }
-  .dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
+  .dot { position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%;
     background: var(--offline); box-shadow: 0 0 0 2px var(--card); }
   .dot.free { background: var(--free); } .dot.meeting { background: var(--meeting); }
-  .badge { position: absolute; top: -4px; right: -6px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
-    background: var(--msg); color: #fff; font-size: 10px; font-weight: 700; display: none; place-items: center; box-shadow: 0 0 0 2px var(--card); }
+  .badge { position: absolute; top: -4px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+    background: var(--msg); color: #fff; font-size: 11px; font-weight: 700; display: none; place-items: center; box-shadow: 0 0 0 2px var(--card); }
   .badge.show { display: grid; }
   .txt { flex: 1; min-width: 0; }
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .status { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .status.free { color: var(--free); } .status.meeting { color: var(--meeting); } .status.live { color: var(--talk); }
-  #ptt { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  #ptt { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center;
     background: #2a2e37; color: var(--text); cursor: pointer; transition: background .12s, transform .08s; }
-  #ptt svg { width: 15px; height: 15px; }
+  #ptt svg { width: 18px; height: 18px; }
   #ptt:hover:not(:disabled) { background: #343944; }
   #ptt.talk { background: var(--free); color: #08150c; }
   #ptt.message { background: var(--msg); color: #fff; }
