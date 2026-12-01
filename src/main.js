@@ -174,7 +174,7 @@ function updateMenuItem() {
 }
 
 // ---------- mini window ----------
-const MINI_W = 256, MINI_H = 64;
+const MINI_W = 268, MINI_H = 76; // the pill is 244×52, plus 12px of room for its shadow
 function miniPosition() {
   const p = settings.miniPos;
   if (p && screen.getAllDisplays().some((d) => { const a = d.workArea; return p.x >= a.x - 20 && p.y >= a.y - 20 && p.x + MINI_W <= a.x + a.width + 20 && p.y + MINI_H <= a.y + a.height + 20; })) return p;
@@ -191,7 +191,8 @@ function createMini() {
     // Mac: a non-activating "panel", so clicking it doesn't switch to HomeChat. Focusable everywhere: on
     // Windows a window that can't take focus didn't get its clicks or drags at all.
     focusable: true,
-    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
+    // Windows: no system frame, which would add its own square shadow around the window.
+    ...(process.platform === 'darwin' ? { type: 'panel' } : { thickFrame: false }),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
   mini.setAlwaysOnTop(true, 'floating');
