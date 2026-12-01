@@ -15,6 +15,7 @@ A push-to-talk walkie-talkie for two people on the same home Wi-Fi. It knows whe
 
 - **Meeting detection:** if your webcam is on (in any app: Meet, Zoom, Teams…), you show as **In a meeting**. The **Busy** switch also marks you as busy, for camera-off calls.
 - **Talking:** hold the big button (or hold the space bar) and the other person hears you live. The button stays off while they're in a meeting. If they join a meeting partway through, your mic cuts out right away.
+- **Microphone:** HomeChat uses your system's default mic. To use another one, pick it in Settings → Advanced, where **Hold to test** records a few words and plays them back when you let go.
 - **Talk from any app:** hold **Right Option ⌥** (Mac) or **Right Ctrl** (Windows) anywhere, even with HomeChat in the background. You can change the key in Settings → Advanced. On a Mac, allow HomeChat under System Settings → Privacy & Security → **Accessibility** the first time (macOS may ask again after an update).
 - **Mini window:** whenever the HomeChat window isn't in front (minimized, closed to the tray, or behind other apps), a small pill floats over your other windows with the other person's status, a hold-to-talk button and a count of new voice messages. Drag it anywhere; click the picture on its left to open HomeChat. Turn it off in Settings or the tray menu.
 - **Menu bar / tray dot:** shows the other person's status. Green means free, red means in a meeting, a gray ring means offline. Closing the window keeps HomeChat running there.

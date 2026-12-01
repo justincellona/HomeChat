@@ -66,7 +66,7 @@ function state() {
     me: { name: settings.name, status: myStatus(), camera: camera.inUse, busyWhy: camera.why, dnd: settings.dnd },
     peer,
     offerer: link.connected ? settings.id < link.conn.peerId : null,
-    settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, mini: settings.mini, talkKey: settings.talkKey },
+    settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, mini: settings.mini, talkKey: settings.talkKey, micId: settings.micId || '', micLabel: settings.micLabel || '' },
     talkKey: talkKey.info(),
     activity,
     addresses: link.myAddresses(),
@@ -366,6 +366,7 @@ ipcMain.on('save-settings', (_e, s) => {
   if ('name' in s) settings.name = String(s.name || '').trim().slice(0, 40) || settings.name;
   settings.channel = channel;
   if ('peerHost' in s) settings.peerHost = String(s.peerHost || '').trim();
+  if ('micId' in s) { settings.micId = String(s.micId || '').slice(0, 200); settings.micLabel = String(s.micLabel || '').slice(0, 200); }
   if (s.talkKey && s.talkKey !== settings.talkKey) { settings.talkKey = String(s.talkKey); talkKey.setKey(settings.talkKey); }
   if (typeof s.mini === 'boolean' && s.mini !== settings.mini) setMini(s.mini);
   saveSettings();

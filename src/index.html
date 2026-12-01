@@ -175,6 +175,14 @@
     background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238a909c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 12px; }
   dialog select option { background: var(--card); color: var(--text); }
   dialog select:focus { border-color: var(--msg); outline: none; }
+  .mic-test { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .mic-test button { flex: none; min-width: 104px; touch-action: none; border-radius: 8px; padding: 5px 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .mic-test button:hover { background: var(--card-hover); }
+  .mic-test button.on { border-color: var(--free); color: var(--free); }
+  .mic-test button.playing { border-color: var(--msg); color: var(--msg); }
+  #sMicTestNote:empty { display: none; }
+  .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--free); transition: width 60ms linear; }
   .note .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--msg); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .note { font-size: 11.5px; color: var(--faint); margin-top: 5px; }
   .note b { color: var(--muted); font-weight: 500; user-select: text; }
@@ -252,6 +260,15 @@
     <details class="advanced" id="sAdvanced">
       <summary>Advanced</summary>
       <div class="adv-body">
+      <div class="field">
+        <label for="sMic">Microphone</label>
+        <select id="sMic"></select>
+        <div class="mic-test">
+          <button id="sMicTest">Hold to test</button>
+          <div class="meter"><i id="sMicLevel"></i></div>
+        </div>
+        <div class="note" id="sMicTestNote"></div>
+      </div>
       <div class="field">
         <label for="sKey">Talk key</label>
         <select id="sKey"></select>

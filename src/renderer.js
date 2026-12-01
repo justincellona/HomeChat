@@ -99,10 +99,27 @@ function canTalk() {
 const MIC_KEEP_MS = 30000;
 const TAIL_MS = 300; // keep sending / playing a moment after letting go, so the last word isn't clipped
 let micPromise = null, micIdleTimer = null, stopTimer = null, muteTimer = null;
+// ---------- which microphone (Settings → Advanced; empty = the system default) ----------
+// Device ids can change (unplugged, reconnected), so fall back to the same name, then to the default.
+async function micDeviceId() {
+  const want = S?.settings.micId;
+  if (!want) return null;
+  const mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  return (mics.find((d) => d.deviceId === want) || mics.find((d) => d.label && d.label === S.settings.micLabel))?.deviceId || null;
+}
+async function openMic(echoCancellation) {
+  const audio = { echoCancellation, noiseSuppression: true, autoGainControl: true };
+  const id = await micDeviceId().catch(() => null);
+  if (id) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: id } } }); } catch {}
+  }
+  return navigator.mediaDevices.getUserMedia({ audio });
+}
+
 function getMic() {
   clearTimeout(micIdleTimer);
   if (!micPromise) {
-    micPromise = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    micPromise = openMic(true)
       .then((stream) => stream.getAudioTracks()[0]);
     micPromise.catch(() => { micPromise = null; });
   }
@@ -190,7 +207,7 @@ async function startRecording() {
   try {
     // No echo cancellation: nothing else is playing while you record, and reacting to the beep is
     // what made the "puff of air" at the start.
-    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+    rec.stream = await openMic(false);
   } catch (e) {
     recording = null;
     $('ptt').classList.remove('down');
@@ -459,6 +476,119 @@ function renderTalkKey() {
     : k.status === 'error' ? "Couldn't watch the keyboard. Try another key, or restart HomeChat."
     : 'Hold it to talk from any app, even when HomeChat is in the background.';
 }
+// ---------- microphone picker and test (Settings → Advanced) ----------
+async function fillMics() {
+  const sel = $('sMic');
+  let mics = [];
+  try { mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && !['default', 'communications'].includes(d.deviceId)); } catch {}
+  sel.innerHTML = '';
+  sel.add(new Option('System default', ''));
+  mics.forEach((d, i) => sel.add(new Option(d.label || `Microphone ${i + 1}`, d.deviceId)));
+  const want = S.settings.micId;
+  const match = mics.find((d) => d.deviceId === want) || mics.find((d) => d.label && d.label === S.settings.micLabel);
+  sel.value = match ? match.deviceId : '';
+}
+navigator.mediaDevices.addEventListener('devicechange', () => { if ($('settings').open) fillMics(); });
+
+// Test, like the talk button: hold to record from the chosen mic (the meter shows the level), let go
+// to hear it back. Recorded the same way as voice messages. Click during playback to stop it.
+const MIC_TEST_MAX_MS = 10000;
+const testPlayer = new Audio();
+let testOut = null;   // playback → analyser, so the meter follows the playback too
+let micTest = null;   // { stream, src, recorder, chunks, timer, maxTimer } while recording
+let meterTimer = null;
+function runMeter(an, color) {
+  clearInterval(meterTimer);
+  const buf = new Float32Array(an.fftSize);
+  $('sMicLevel').style.background = color;
+  meterTimer = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0; for (const x of buf) sum += x * x;
+    const level = Math.min(1, Math.sqrt(Math.sqrt(sum / buf.length)) * 1.6); // rough loudness, 0–1
+    $('sMicLevel').style.width = `${Math.round(level * 100)}%`;
+  }, 50);
+}
+function micTestUi(mode) { // idle | recording | playing
+  const b = $('sMicTest');
+  b.textContent = mode === 'idle' ? 'Hold to test' : mode === 'recording' ? 'Recording…' : 'Stop';
+  b.className = mode === 'recording' ? 'on' : mode === 'playing' ? 'playing' : '';
+  $('sMicTestNote').textContent = mode === 'recording' ? 'Let go to hear it back.'
+    : mode === 'playing' ? 'Playing back…' : '';
+  if (mode === 'idle') { clearInterval(meterTimer); $('sMicLevel').style.width = '0'; }
+}
+async function startMicTest() {
+  resetMicTest();
+  const id = $('sMic').value;
+  const t = { chunks: [], started: performance.now() };
+  micTest = t;
+  micTestUi('recording');
+  try {
+    t.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, ...(id ? { deviceId: { exact: id } } : {}) } });
+  } catch {
+    if (micTest === t) { resetMicTest(); showToast("<b>Couldn't open that microphone.</b> Try another one.", 4000); }
+    return;
+  }
+  if (micTest !== t) { t.stream.getTracks().forEach((x) => x.stop()); return; } // stopped while it opened
+  await ac.resume();
+  t.src = ac.createMediaStreamSource(t.stream);
+  const an = ac.createAnalyser(); an.fftSize = 1024;
+  t.src.connect(an);
+  runMeter(an, 'var(--free)');
+  t.recorder = new MediaRecorder(t.stream);
+  t.recorder.ondataavailable = (e) => { if (e.data.size) t.chunks.push(e.data); };
+  t.recorder.start(250);
+  t.maxTimer = setTimeout(() => finishMicTest(), MIC_TEST_MAX_MS);
+}
+// Stop recording and play it back (a tap too short to hear anything is just dropped).
+function finishMicTest() {
+  const t = micTest;
+  if (!t) return;
+  if (performance.now() - t.started < 500) return resetMicTest();
+  micTest = null;
+  clearTimeout(t.maxTimer);
+  t.src?.disconnect();
+  if (!t.recorder) { t.stream?.getTracks().forEach((x) => x.stop()); return micTestUi('idle'); }
+  t.recorder.onstop = () => {
+    t.stream.getTracks().forEach((x) => x.stop());
+    if (!t.chunks.length || micTest) return micTestUi('idle');
+    if (testPlayer.src) URL.revokeObjectURL(testPlayer.src);
+    testPlayer.src = URL.createObjectURL(new Blob(t.chunks, { type: t.recorder.mimeType }));
+    if (!testOut) {
+      testOut = ac.createAnalyser(); testOut.fftSize = 1024;
+      ac.createMediaElementSource(testPlayer).connect(testOut).connect(ac.destination);
+    }
+    micTestUi('playing');
+    runMeter(testOut, 'var(--msg)');
+    testPlayer.play().catch(() => micTestUi('idle'));
+  };
+  t.recorder.stop();
+}
+testPlayer.onended = () => micTestUi('idle');
+// Stop everything without playing (Settings closed, another mic picked).
+function resetMicTest() {
+  const t = micTest;
+  micTest = null;
+  if (t) { clearTimeout(t.maxTimer); t.src?.disconnect(); if (t.recorder?.state === 'recording') { t.recorder.onstop = null; t.recorder.stop(); } t.stream?.getTracks().forEach((x) => x.stop()); }
+  testPlayer.pause();
+  micTestUi('idle');
+}
+const testBtn = $('sMicTest');
+testBtn.addEventListener('pointerdown', (e) => {
+  if (!testPlayer.paused) return resetMicTest(); // playing back: a click stops it
+  testBtn.setPointerCapture(e.pointerId);
+  startMicTest();
+});
+const letGo = () => { if (micTest) finishMicTest(); };
+testBtn.addEventListener('pointerup', letGo);
+testBtn.addEventListener('pointercancel', letGo);
+testBtn.addEventListener('lostpointercapture', letGo);
+$('sMic').addEventListener('change', (e) => {
+  const opt = e.target.selectedOptions[0];
+  homechat.saveSettings({ micId: e.target.value, micLabel: e.target.value ? opt.textContent : '' });
+  closeMic(true); // next time talking starts, open the new one
+  resetMicTest();
+});
+
 $('sKeyNote').addEventListener('click', (e) => { if (e.target.id === 'sKeyAllow') homechat.askTalkKeyPermission(); });
 
 // ---------- updates (shown at the bottom of Settings; a dot on the gear when there's one) ----------
@@ -513,6 +643,7 @@ $('settingsBtn').addEventListener('click', () => {
   $('sMini').checked = S.settings.mini;
   renderTalkKey();
   $('sKey').value = S.settings.talkKey;
+  fillMics();
   // Advanced starts open only when something in it was changed from the default.
   $('sAdvanced').open = S.settings.channel !== 'home' || !!S.settings.peerHost;
   $('myIps').textContent = S.addresses.join(', ') || 'unknown';
@@ -525,5 +656,6 @@ $('sMini').addEventListener('change', (e) => homechat.saveSettings({ mini: e.tar
 $('sKey').addEventListener('change', (e) => homechat.saveSettings({ talkKey: e.target.value }));
 $('sDone').addEventListener('click', () => $('settings').close());
 $('settings').addEventListener('close', () => {
+  resetMicTest();
   homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value });
 });
