@@ -37,8 +37,9 @@ On first launch each of you enters your name. HomeChat opens automatically at lo
 ## Updates
 
 HomeChat checks for a new version when it starts and every few hours. You can also check from the tray menu or at the bottom of Settings.
-- **Windows** (installed version): the update downloads by itself. Click **Restart to update** when it's ready, or it installs the next time HomeChat quits.
-- **Mac** and the Windows portable version: click **Download**, then install it the usual way. (Mac apps can only update themselves when signed with a paid Apple Developer ID.)
+- **Windows** (installed version) **and Mac** (in Applications): the update downloads by itself. Click **Restart to update** in Settings when it's ready (a blue dot on the gear means one is waiting). On Windows it also installs the next time HomeChat quits.
+- **Windows portable version**: click **Download**, then replace the old file.
+- On a Mac, HomeChat only installs updates signed with the same certificate as the running copy.
 
 ## If you never see each other
 

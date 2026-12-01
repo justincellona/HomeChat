@@ -1,9 +1,11 @@
 // Updates from the GitHub releases of github.com/justincellona/HomeChat.
 //  - Windows (installed version): electron-updater downloads the new installer in the background,
 //    then the app offers "Restart to update", which installs it silently and reopens HomeChat.
-//  - Mac and the Windows portable .exe can't update themselves (the Mac app isn't signed with an
-//    Apple Developer ID), so they only offer a Download button for the new installer.
+//  - Mac (the app in Applications): the new DMG downloads in the background too, then "Restart to
+//    update" swaps in the new app (see macupdate.js).
+//  - The Windows portable .exe, or a Mac copy that can't be replaced, only offer a Download button.
 const { app, shell } = require('electron');
+const macupdate = require('./macupdate');
 const { EventEmitter } = require('events');
 
 const OWNER = 'justincellona';
@@ -24,8 +26,10 @@ class Updater extends EventEmitter {
     this.state = { status: 'idle', version: null, percent: 0, manual: false };
     this.current = process.env.HOMECHAT_FAKE_VERSION || app.getVersion(); // dev: pretend to be older
     this.selfInstall = process.platform === 'win32' && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
+    this.macSelf = macupdate.canSelfUpdate();
     this.downloadUrl = null;
     this.au = null;
+    this.staged = null; // Mac: the new app, ready to swap in
   }
 
   _set(patch) {
@@ -68,7 +72,9 @@ class Updater extends EventEmitter {
       const version = String(rel.tag_name || '').replace(/^v/, '');
       if (!newer(version, this.current)) return this._set({ status: 'latest' });
       const want = process.platform === 'darwin' ? /\.dmg$/i : /portable\.exe$/i;
-      this.downloadUrl = (rel.assets || []).find((a) => want.test(a.name))?.browser_download_url || rel.html_url;
+      const asset = (rel.assets || []).find((a) => want.test(a.name));
+      this.downloadUrl = asset?.browser_download_url || rel.html_url;
+      if (this.macSelf && asset) return this._macDownload(asset.browser_download_url, version);
       this._set({ status: 'available', version });
     } catch (e) {
       console.error('[homechat] update check failed:', e.message);
@@ -76,9 +82,22 @@ class Updater extends EventEmitter {
     }
   }
 
-  // The button in the update bar: restart into the new version, or download it.
+  async _macDownload(url, version) {
+    try {
+      this._set({ status: 'downloading', version, percent: 0 });
+      const dl = await macupdate.download(url, (percent) => this._set({ percent }));
+      this.staged = await macupdate.prepare(dl);
+      this._set({ status: 'ready', version });
+    } catch (e) {
+      console.error('[homechat] Mac update failed:', e.message);
+      this._set({ status: 'available', version }); // fall back to the Download button
+    }
+  }
+
+  // "Restart to update", or "Download" when this copy can't update itself.
   act() {
     if (this.state.status === 'ready' && this.au) this.au.quitAndInstall(true, true);
+    else if (this.state.status === 'ready' && this.staged) { macupdate.installOnQuit(this.staged); app.quit(); }
     else if (this.state.status === 'available' && this.downloadUrl) shell.openExternal(this.downloadUrl);
   }
 
