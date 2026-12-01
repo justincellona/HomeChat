@@ -510,7 +510,6 @@ $('settingsBtn').addEventListener('click', () => {
   $('sName').value = S.settings.name;
   $('sChannel').value = S.settings.channel;
   $('sHost').value = S.settings.peerHost;
-  $('sTop').checked = S.settings.alwaysOnTop;
   $('sMini').checked = S.settings.mini;
   renderTalkKey();
   $('sKey').value = S.settings.talkKey;
@@ -520,8 +519,11 @@ $('settingsBtn').addEventListener('click', () => {
   $('sVersion').textContent = S.version;
   $('settings').showModal();
 });
-$('sCancel').addEventListener('click', () => $('settings').close());
-$('sSave').addEventListener('click', () => {
-  homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value, alwaysOnTop: $('sTop').checked, mini: $('sMini').checked, talkKey: $('sKey').value });
-  $('settings').close();
+// Switches and the talk key apply the moment they change; typed fields are saved when Settings
+// closes, however it's closed (Done, Escape).
+$('sMini').addEventListener('change', (e) => homechat.saveSettings({ mini: e.target.checked }));
+$('sKey').addEventListener('change', (e) => homechat.saveSettings({ talkKey: e.target.value }));
+$('sDone').addEventListener('click', () => $('settings').close());
+$('settings').addEventListener('close', () => {
+  homechat.saveSettings({ name: $('sName').value, channel: $('sChannel').value, peerHost: $('sHost').value });
 });

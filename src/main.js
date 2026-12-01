@@ -35,7 +35,6 @@ function loadSettings() {
   settings.channel ||= 'home';
   settings.peerHost ??= '';
   settings.dnd ??= false;
-  settings.alwaysOnTop ??= false;
   settings.mini ??= true;
   settings.talkKey ??= defaultKey();
   saveSettings();
@@ -67,7 +66,7 @@ function state() {
     me: { name: settings.name, status: myStatus(), camera: camera.inUse, busyWhy: camera.why, dnd: settings.dnd },
     peer,
     offerer: link.connected ? settings.id < link.conn.peerId : null,
-    settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, alwaysOnTop: settings.alwaysOnTop, mini: settings.mini, talkKey: settings.talkKey },
+    settings: { name: settings.name, channel: settings.channel, peerHost: settings.peerHost, mini: settings.mini, talkKey: settings.talkKey },
     talkKey: talkKey.info(),
     activity,
     addresses: link.myAddresses(),
@@ -246,7 +245,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 310, height: 600, minWidth: 300, minHeight: 520,
     resizable: true, autoHideMenuBar: true, title: 'HomeChat',
-    backgroundColor: '#16181d', alwaysOnTop: settings.alwaysOnTop,
+    backgroundColor: '#16181d',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, 'index.html'));
@@ -353,13 +352,13 @@ ipcMain.on('signal', (_e, data) => link.send({ t: 'signal', data }));
 ipcMain.on('talk', (_e, on) => link.send({ t: 'talk', on: !!on }));
 ipcMain.on('set-dnd', (_e, v) => setDnd(!!v));
 ipcMain.on('notify-when-free', (_e, v) => { notifyWhenFree = !!v; pushState(); });
+// Settings apply as they change; only the fields that were sent are touched.
 ipcMain.on('save-settings', (_e, s) => {
-  const channelChanged = s.channel && s.channel !== settings.channel;
-  settings.name = String(s.name || settings.name).trim().slice(0, 40) || settings.name;
-  settings.channel = String(s.channel || settings.channel).trim().slice(0, 40) || settings.channel;
-  settings.peerHost = String(s.peerHost || '').trim();
-  settings.alwaysOnTop = !!s.alwaysOnTop;
-  win.setAlwaysOnTop(settings.alwaysOnTop);
+  const channel = 'channel' in s ? String(s.channel || '').trim().slice(0, 40) || settings.channel : settings.channel;
+  const channelChanged = channel !== settings.channel;
+  if ('name' in s) settings.name = String(s.name || '').trim().slice(0, 40) || settings.name;
+  settings.channel = channel;
+  if ('peerHost' in s) settings.peerHost = String(s.peerHost || '').trim();
   if (s.talkKey && s.talkKey !== settings.talkKey) { settings.talkKey = String(s.talkKey); talkKey.setKey(settings.talkKey); }
   if (typeof s.mini === 'boolean' && s.mini !== settings.mini) setMini(s.mini);
   saveSettings();
