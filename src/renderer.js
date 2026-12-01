@@ -179,12 +179,11 @@ function stopTalking(immediate = false) {
     stopTimer = null;
     homechat.talk(false);
     if (sender) sender.replaceTrack(null).catch(() => {});
-    if (wasLive && !immediate) chirpEnd(); // now that they can't hear our mic anymore
     micTrack = null;
     keepMicWarm();
     render();
   };
-  if (wasLive && !immediate) stopTimer = setTimeout(finish, TAIL_MS);
+  if (wasLive && !immediate) { chirpEnd(); stopTimer = setTimeout(finish, TAIL_MS); } // beep right away; the mic runs a moment longer
   else finish();
   render();
 }
