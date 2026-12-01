@@ -474,6 +474,7 @@ function renderTalkKey() {
   $('sKeyNote').innerHTML = k.status === 'needs-permission'
     ? 'Your Mac needs to allow HomeChat to see this key. <button class="linkbtn" id="sKeyAllow">Allow…</button> then turn on HomeChat under <b>Accessibility</b>.'
     : k.status === 'error' ? "Couldn't watch the keyboard. Try another key, or restart HomeChat."
+    : k.key === 'off' ? 'Pick a key to talk from any app, even when HomeChat is in the background.'
     : 'Hold it to talk from any app, even when HomeChat is in the background.';
 }
 // ---------- microphone picker and test (Settings → Advanced) ----------

@@ -22,7 +22,11 @@ if (process.env.HOMECHAT_FAKE_MIC) {
 }
 if (process.env.HOMECHAT_PROFILE) app.setPath('userData', app.getPath('userData') + '-' + process.env.HOMECHAT_PROFILE);
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) {
+  // Another HomeChat (e.g. the installed one) is already running with the same settings: show that one.
+  console.log('[homechat] HomeChat is already running; bringing that window up instead. Quit it first to run this copy.');
+  app.quit();
+}
 
 // ---------- settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
