@@ -12,7 +12,7 @@ let toast = '';          // short-lived message shown in the hint area
 let toastTimer = null;
 const MAX_MESSAGE_SECS = 120;
 
-// ---------- sound (a radio-style chirp when talking starts, generated, no files) ----------
+// ---------- sound (radio-style chirps when talking starts and stops, generated, no files) ----------
 const ac = new AudioContext();
 function tone(freq, start, dur, vol = 0.12, type = 'square') {
   const o = ac.createOscillator(), g = ac.createGain();
@@ -22,7 +22,9 @@ function tone(freq, start, dur, vol = 0.12, type = 'square') {
   o.connect(g).connect(ac.destination);
   o.start(ac.currentTime + start); o.stop(ac.currentTime + start + dur + 0.02);
 }
-const chirpStart = () => { ac.resume(); tone(1200, 0, 0.06); tone(1800, 0.07, 0.08); };
+// Two tones that run straight into each other (the second starts before the first has faded).
+const chirpStart = () => { ac.resume(); tone(1200, 0, 0.05); tone(1800, 0.035, 0.08); };
+const chirpEnd = () => { ac.resume(); tone(1800, 0, 0.05); tone(1200, 0.035, 0.08); }; // the start chirp in reverse
 
 // ---------- WebRTC ----------
 function resetPc() {
@@ -164,7 +166,7 @@ function stopTalking(immediate = false) {
     keepMicWarm();
     render();
   };
-  if (wasLive && !immediate) stopTimer = setTimeout(finish, TAIL_MS);
+  if (wasLive && !immediate) { chirpEnd(); stopTimer = setTimeout(finish, TAIL_MS); }
   else finish();
   render();
 }
@@ -211,6 +213,7 @@ function stopRecording() {
   $('ptt').classList.remove('down', 'live');
   if (!rec.recorder) { rec.cancelled = true; return render(); }
   clearInterval(rec.timer);
+  chirpEnd();
   rec.dur = (performance.now() - rec.started) / 1000;
   rec.recorder.stop();
   rec.stream.getTracks().forEach((t) => t.stop());
@@ -324,7 +327,7 @@ function setIncoming(on, allowed = true) {
     if (!wasAudible) chirpStart();
   } else if (!on && allowed && wasAudible) {
     // They let go: their last word is still a moment behind, so let it finish playing.
-    muteTimer = setTimeout(() => { $('remote').muted = true; }, TAIL_MS);
+    muteTimer = setTimeout(() => { $('remote').muted = true; chirpEnd(); }, TAIL_MS);
   } else {
     $('remote').muted = true; // we're in a meeting, or the link dropped
   }
