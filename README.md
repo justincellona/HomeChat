@@ -25,12 +25,18 @@ No accounts and no cloud. The two computers find each other on your home network
 
 **Mac:** open `HomeChat-1.3.7-universal.dmg` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and drag HomeChat to Applications. Allow microphone access when it asks.
 
-**Windows:** download `HomeChat.Setup.1.3.7.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
+**Windows:** download `HomeChat-Setup-1.3.7.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
 - SmartScreen will say "Windows protected your PC" because the app isn't signed. Click **More info → Run anyway**.
 - When Windows Firewall asks, allow HomeChat on **Private networks**. Without this the two computers can't see each other.
-- (`HomeChat.1.3.7.exe` is a no-install portable version, if you'd rather use that.)
+- (`HomeChat-1.3.7-portable.exe` is a no-install portable version, if you'd rather use that.)
 
 On first launch each of you enters your name. HomeChat opens automatically at login after that.
+
+## Updates
+
+HomeChat checks for a new version when it starts and every few hours. You can also check from the tray menu or at the bottom of Settings.
+- **Windows** (installed version): the update downloads by itself. Click **Restart to update** when it's ready, or it installs the next time HomeChat quits.
+- **Mac** and the Windows portable version: click **Download**, then install it the usual way. (Mac apps can only update themselves when signed with a paid Apple Developer ID.)
 
 ## If you never see each other
 
@@ -44,7 +50,10 @@ npm install
 npm start                              # run from source
 npm run build:mac-helper               # rebuild the macOS camera helper (native/camwatch.swift)
 npm run dist:mac && npm run dist:win   # build installers into dist/
+npm run release -- x.y.z "- What changed"   # bump, build, commit, push and publish a GitHub release
 ```
+
+Releases must include `latest.yml` and the `.blockmap`; the Windows updater reads them. `npm run release` uploads them.
 
 To test two copies on one machine: `HOMECHAT_PROFILE=b HOMECHAT_PORT=47812 npm start`.
 

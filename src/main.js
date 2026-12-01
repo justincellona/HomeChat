@@ -8,6 +8,7 @@ const { CameraWatcher } = require('./camera');
 const { Link } = require('./link');
 const { dotPng } = require('./dot');
 const { Messages } = require('./messages');
+const { Updater } = require('./updater');
 
 // Let WebRTC use plain LAN IPs (Chromium hides them behind .local names by default, which can fail on Windows).
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
@@ -44,6 +45,7 @@ function saveSettings() {
 // ---------- state ----------
 const camera = new CameraWatcher(app);
 const link = new Link(() => settings);
+let updater; // created once the app is ready
 let peer = { online: false, name: '', status: 'offline' };
 let win, tray;
 let notifyWhenFree = false;
@@ -69,6 +71,8 @@ function state() {
     platform: process.platform,
     localNetworkBlocked,
     firstRun,
+    version: app.getVersion(),
+    update: updater ? updater.state : null,
   };
 }
 
@@ -145,9 +149,18 @@ function updateTray() {
     { type: 'separator' },
     { label: 'Busy', type: 'checkbox', checked: settings.dnd || camera.inUse, enabled: !camera.inUse, click: (i) => setDnd(i.checked) },
     { label: 'Open HomeChat', click: showWindow },
+    updateMenuItem(),
     { type: 'separator' },
     { label: 'Quit HomeChat', click: () => { quitting = true; app.quit(); } },
   ]));
+}
+
+function updateMenuItem() {
+  const u = updater?.state || {};
+  if (u.status === 'ready') return { label: `Restart to Update to ${u.version}`, click: () => { quitting = true; updater.act(); } };
+  if (u.status === 'available') return { label: `Download HomeChat ${u.version}…`, click: () => updater.act() };
+  if (u.status === 'downloading') return { label: `Downloading HomeChat ${u.version}…`, enabled: false };
+  return { label: 'Check for Updates…', enabled: !!updater && u.status !== 'checking', click: () => { showWindow(); updater.check(true); } };
 }
 
 function setDnd(v) {
@@ -192,6 +205,10 @@ app.whenReady().then(async () => {
   tray = new Tray(trayIcon('offline'));
   tray.on('click', () => { if (process.platform === 'win32') showWindow(); });
   createWindow();
+
+  updater = new Updater();
+  updater.on('change', pushState);
+  if (app.isPackaged || process.env.HOMECHAT_FAKE_VERSION) updater.start();
 
   camera.on('change', () => { announce(); pushState(); });
   camera.start();
@@ -274,6 +291,9 @@ ipcMain.on('save-settings', (_e, s) => {
 ipcMain.on('open-local-network-settings', () => {
   shell.openExternal('x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork');
 });
+ipcMain.on('update-check', () => updater?.check(true));
+ipcMain.on('update-act', () => { if (updater?.state.status === 'ready') quitting = true; updater?.act(); });
+ipcMain.on('update-dismiss', () => updater?.dismiss());
 ipcMain.on('stop-flash', () => win.flashFrame(false));
 ipcMain.handle('vm-send', (_e, { data, dur, mime }) => {
   const id = msgs.queue(Buffer.from(data), dur, mime);

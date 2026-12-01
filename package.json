@@ -7,8 +7,9 @@
   "scripts": {
     "start": "electron .",
     "build:mac-helper": "cd native && swiftc -O -target arm64-apple-macos11 camwatch.swift -o cw-arm64 && swiftc -O -target x86_64-apple-macos11 camwatch.swift -o cw-x64 && lipo -create cw-arm64 cw-x64 -output camwatch && rm cw-arm64 cw-x64",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "release": "bash scripts/release.sh"
   },
   "build": {
     "appId": "home.homechat.app",
@@ -61,10 +62,23 @@
     },
     "nsis": {
       "oneClick": true,
-      "perMachine": false
+      "perMachine": false,
+      "artifactName": "HomeChat-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "justincellona",
+        "repo": "HomeChat",
+        "releaseType": "release"
+      }
+    ],
+    "portable": {
+      "artifactName": "HomeChat-${version}-portable.${ext}"
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ws": "^8.23.1"
   },
   "devDependencies": {

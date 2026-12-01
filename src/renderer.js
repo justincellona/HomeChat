@@ -371,6 +371,7 @@ function render() {
   if (S.outboxCount && !recording && !talking && !toast) hint += `<span class="sub">${S.outboxCount} message${S.outboxCount > 1 ? 's' : ''} waiting to be delivered</span>`;
   $('hint').innerHTML = hint;
   renderInbox();
+  renderUpdate();
 
   $('incoming').classList.toggle('show', incomingAllowed);
   $('incomingWho').textContent = `${pname} is talking…`;
@@ -380,6 +381,31 @@ function render() {
   n.classList.toggle('on', S.notifyWhenFree);
   n.title = S.notifyWhenFree ? "You'll be notified when they're free (click to cancel)" : "Notify me when they're free";
 }
+// ---------- updates ----------
+let updateHidden = null;   // the version whose bar was closed with ×
+let updateNoteTimer = null;
+function renderUpdate() {
+  const u = S.update || {};
+  let msg = '', btn = '';
+  if (u.status === 'ready') { msg = `<b>HomeChat ${esc(u.version)}</b> is ready.`; btn = 'Restart to update'; }
+  else if (u.status === 'available') { msg = `<b>HomeChat ${esc(u.version)}</b> is out.`; btn = 'Download'; }
+  else if (u.manual && u.status === 'downloading') msg = `Downloading <b>HomeChat ${esc(u.version)}</b>… ${u.percent || 0}%`;
+  else if (u.manual && u.status === 'checking') msg = 'Checking for updates…';
+  else if (u.manual && u.status === 'latest') msg = `You have the latest version (${esc(S.version)}).`;
+  else if (u.manual && u.status === 'error') msg = "Couldn't check for updates. Try again later.";
+  // Quick notes from a manual check go away on their own.
+  if (u.manual && (u.status === 'latest' || u.status === 'error')) {
+    if (!updateNoteTimer) updateNoteTimer = setTimeout(() => { updateNoteTimer = null; homechat.dismissUpdate(); }, 4000);
+  }
+  const show = !!msg && (u.manual || updateHidden !== u.version);
+  $('update').classList.toggle('show', show);
+  $('updateMsg').innerHTML = msg;
+  $('updateBtn').textContent = btn;
+  $('updateBtn').style.display = btn ? '' : 'none';
+}
+$('updateBtn').addEventListener('click', () => homechat.updateAction());
+$('updateX').addEventListener('click', () => { updateHidden = S.update?.version; homechat.dismissUpdate(); render(); });
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 homechat.onState((s) => {
@@ -396,12 +422,14 @@ $('hint').addEventListener('click', (e) => { if (e.target.id === 'fixLan') homec
 $('notify').addEventListener('click', () => homechat.notifyWhenFree(!S.notifyWhenFree));
 
 // ---------- settings ----------
+$('sUpdate').addEventListener('click', () => { $('settings').close(); updateHidden = null; homechat.checkForUpdates(); });
 $('settingsBtn').addEventListener('click', () => {
   $('sName').value = S.settings.name;
   $('sChannel').value = S.settings.channel;
   $('sHost').value = S.settings.peerHost;
   $('sTop').checked = S.settings.alwaysOnTop;
   $('myIps').textContent = S.addresses.join(', ') || 'unknown';
+  $('sVersion').textContent = S.version;
   $('settings').showModal();
 });
 $('sCancel').addEventListener('click', () => $('settings').close());
