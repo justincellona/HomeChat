@@ -150,7 +150,7 @@
 
   /* ---------- settings ---------- */
   dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 18px; width: calc(100% - 32px); max-width: 320px;
-    box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+    max-height: calc(100vh - 24px); overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
   dialog::backdrop { background: rgba(0,0,0,.6); }
   dialog h3 { margin: 0 0 14px; font-size: 15px; font-weight: 650; }
   .field { margin-bottom: 12px; }
@@ -161,6 +161,14 @@
   .note b { color: var(--muted); font-weight: 500; user-select: text; }
   dialog .toggle { padding: 2px 0; color: var(--text); font-size: 13px; }
   dialog .toggle input:checked { background: var(--msg); }
+  .advanced { margin-top: 14px; }
+  .advanced summary { font-size: 12px; color: var(--muted); cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 5px; }
+  .advanced summary::-webkit-details-marker { display: none; }
+  .advanced summary::before { content: '›'; display: inline-block; font-size: 14px; line-height: 1; transition: transform .15s; }
+  .advanced[open] summary::before { transform: rotate(90deg); }
+  .advanced summary:hover { color: var(--text); }
+  .adv-body { padding-top: 12px; }
+  .adv-body .field:last-child { margin-bottom: 0; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
   .actions button { border-radius: 9px; padding: 7px 14px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
   .actions button:hover { background: var(--card-hover); }
@@ -216,17 +224,22 @@
       <label for="sName">Your name</label>
       <input type="text" id="sName" maxlength="40">
     </div>
-    <div class="field">
-      <label for="sChannel">Channel</label>
-      <input type="text" id="sChannel" maxlength="40">
-      <div class="note">Both computers must use the same channel.</div>
-    </div>
-    <div class="field">
-      <label for="sHost">Partner's address <span style="color:var(--faint)">(optional)</span></label>
-      <input type="text" id="sHost" placeholder="e.g. 192.168.1.23">
-      <div class="note">Only if you never connect automatically. This computer: <b id="myIps"></b></div>
-    </div>
     <label class="toggle"><input type="checkbox" id="sTop"> Keep window on top</label>
+    <details class="advanced" id="sAdvanced">
+      <summary>Advanced</summary>
+      <div class="adv-body">
+      <div class="field">
+        <label for="sChannel">Channel</label>
+        <input type="text" id="sChannel" maxlength="40">
+        <div class="note">Only needed if other people on your Wi‑Fi use HomeChat too. Both computers must use the same channel.</div>
+      </div>
+      <div class="field">
+        <label for="sHost">Partner's address <span style="color:var(--faint)">(optional)</span></label>
+        <input type="text" id="sHost" placeholder="e.g. 192.168.1.23">
+        <div class="note">Only if you never connect automatically. This computer: <b id="myIps"></b></div>
+      </div>
+      </div>
+    </details>
     <div class="about">HomeChat <span id="sVersion"></span> · <span id="sUpdateArea"></span></div>
     <div class="actions"><button id="sCancel">Cancel</button><button class="primary" id="sSave">Save</button></div>
   </dialog>

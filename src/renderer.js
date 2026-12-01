@@ -431,6 +431,8 @@ $('settingsBtn').addEventListener('click', () => {
   $('sChannel').value = S.settings.channel;
   $('sHost').value = S.settings.peerHost;
   $('sTop').checked = S.settings.alwaysOnTop;
+  // Advanced starts open only when something in it was changed from the default.
+  $('sAdvanced').open = S.settings.channel !== 'home' || !!S.settings.peerHost;
   $('myIps').textContent = S.addresses.join(', ') || 'unknown';
   $('sVersion').textContent = S.version;
   $('settings').showModal();

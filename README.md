@@ -40,8 +40,8 @@ HomeChat checks for a new version when it starts and every few hours. You can al
 
 ## If you never see each other
 
-1. Both computers must be on the same Wi-Fi network, with the same **Channel** in Settings (default `home`).
-2. Some routers block the "I'm here" broadcast. Open Settings on one computer and type the other computer's address into **Partner's address**. Each computer shows its own address in Settings.
+1. Both computers must be on the same Wi-Fi network, with the same **Channel** in Settings → Advanced (default `home`).
+2. Some routers block the "I'm here" broadcast. Open Settings → Advanced on one computer and type the other computer's address into **Partner's address**. Each computer shows its own address in Settings.
 
 ## Development
 
