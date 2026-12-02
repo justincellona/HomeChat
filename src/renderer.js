@@ -135,9 +135,11 @@ function keepMicWarm() {
   if (!conversationPossible()) return closeMic(true);
   getMic().then(() => { clearTimeout(micIdleTimer); micIdleTimer = setTimeout(() => closeMic(), MIC_KEEP_MS); }).catch(() => {});
 }
+// force: close even though they might be about to reply. Never while we're talking, though: someone in
+// a meeting can still talk to someone free, and closing the mic mid-talk would send silence.
 function closeMic(force = false) {
   clearTimeout(micIdleTimer);
-  if (!force && (talking || stopTimer || incoming)) { micIdleTimer = setTimeout(() => closeMic(), MIC_KEEP_MS); return; }
+  if (talking || stopTimer || (!force && incoming)) { micIdleTimer = setTimeout(() => closeMic(), MIC_KEEP_MS); return; }
   const p = micPromise;
   micPromise = null;
   p?.then((t) => t.stop()).catch(() => {});
