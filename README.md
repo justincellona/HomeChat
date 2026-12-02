@@ -26,12 +26,12 @@ No accounts and no cloud. The two computers find each other on your home network
 
 ## Install
 
-**Mac:** open `HomeChat-1.3.13-universal.dmg` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and drag HomeChat to Applications. Allow microphone access when it asks.
+**Mac:** open `HomeChat-1.3.14-universal.dmg` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and drag HomeChat to Applications. Allow microphone access when it asks.
 
-**Windows:** download `HomeChat-Setup-1.3.13.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
+**Windows:** download `HomeChat-Setup-1.3.14.exe` from the [latest release](https://github.com/justincellona/HomeChat/releases/latest) and run it.
 - SmartScreen will say "Windows protected your PC" because the app isn't signed. Click **More info → Run anyway**.
 - When Windows Firewall asks, allow HomeChat on **Private networks**. Without this the two computers can't see each other.
-- (`HomeChat-1.3.13-portable.exe` is a no-install portable version, if you'd rather use that.)
+- (`HomeChat-1.3.14-portable.exe` is a no-install portable version, if you'd rather use that.)
 
 On first launch each of you enters your name. HomeChat opens automatically at login after that.
 
