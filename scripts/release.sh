@@ -25,11 +25,12 @@ find dist -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.bloc
 
 git add -A
 git commit -m "Release $new" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-git push origin HEAD
+# Push with the GitHub CLI's login (gh auth login), so it works even without a git login saved in the keychain.
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD
 
 gh release create "v$new" --title "HomeChat $new" --notes "$notes
 
-Install: **Mac** \`HomeChat-$new-universal.dmg\`, **Windows** \`HomeChat-Setup-$new.exe\` (or the portable \`HomeChat-$new-portable.exe\`). HomeChat 1.3.8 and later on Windows update themselves." \
+Install: **Mac** \`HomeChat-$new-universal.dmg\`, **Windows** \`HomeChat-Setup-$new.exe\` (or the portable \`HomeChat-$new-portable.exe\`). HomeChat updates itself from Settings (Windows 1.3.8 and later, Mac 1.3.12 and later)." \
   "dist/HomeChat-$new-universal.dmg" \
   "dist/HomeChat-Setup-$new.exe" \
   "dist/HomeChat-Setup-$new.exe.blockmap" \
