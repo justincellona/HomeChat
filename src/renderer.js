@@ -608,14 +608,16 @@ function renderUpdate() {
 
   const v = esc(u.version || '');
   const link = (id, text) => `<button class="linkbtn" id="${id}">${text}</button>`;
+  // Kept short so the line never wraps; the new version number is in the tooltip.
   $('sUpdateArea').innerHTML =
-      u.status === 'ready' ? `<b>${v}</b> is ready · ${link('sUpdateGo', 'Restart to update')}`
-    : u.status === 'available' ? `<b>${v}</b> is out · ${link('sUpdateGo', 'Download')}`
-    : u.status === 'downloading' ? `Downloading <b>${v}</b>… ${u.percent || 0}%`
+      u.status === 'ready' ? link('sUpdateGo', 'Restart to update')
+    : u.status === 'available' ? link('sUpdateGo', `Download ${v}`)
+    : u.status === 'downloading' ? `Downloading… <span class="pct">${u.percent || 0}%</span>`
     : u.status === 'checking' ? 'Checking…'
     : u.manual && u.status === 'latest' ? 'Up to date'
-    : u.manual && u.status === 'error' ? `Couldn't check · ${link('sUpdate', 'Try again')}`
+    : u.manual && u.status === 'error' ? `Couldn't check · ${link('sUpdate', 'Retry')}`
     : link('sUpdate', 'Check for updates');
+  $('sUpdateArea').title = u.version && ['ready', 'downloading'].includes(u.status) ? `HomeChat ${u.version}` : '';
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
