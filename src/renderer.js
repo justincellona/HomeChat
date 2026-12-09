@@ -413,12 +413,13 @@ function render() {
     : p.status === 'meeting' ? 'In a meeting' : (audioReady() ? 'Free' : 'Free · connecting…');
 
   $('meDot').className = 'dot ' + me.status;
-  const why = me.busyWhy === 'teams' ? 'You · in a Teams call' : me.camera ? 'You · camera on' : 'You'; // Busy is already shown by the switch
+  const callApp = { teams: 'Teams', zoom: 'Zoom' }[me.busyWhy];
+  const why = callApp ? `You · in a ${callApp} call` : me.camera ? 'You · camera on' : 'You'; // Busy is already shown by the switch
   $('meTxt').innerHTML = `<b>${me.status === 'meeting' ? 'In a meeting' : 'Free'}</b><small>${why}</small>`;
   // While the camera is on you're busy no matter what, so the switch shows that and can't be turned off.
   $('dnd').checked = me.dnd || me.camera;
   $('dnd').disabled = me.camera;
-  $('dnd').parentElement.title = me.camera ? (me.busyWhy === 'teams' ? 'Busy while you’re in a Teams call' : 'Busy while your camera is on') : 'Show as in a meeting even when your camera is off';
+  $('dnd').parentElement.title = me.camera ? (callApp ? `Busy while you’re in a ${callApp} call` : 'Busy while your camera is on') : 'Show as in a meeting even when your camera is off';
 
   const mode = recording ? 'message' : talking ? 'talk' : buttonMode();
   ptt.disabled = mode === 'off' && !talking && !recording;

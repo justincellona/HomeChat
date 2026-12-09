@@ -3,8 +3,9 @@
 //    It's started fresh for every check, since a long-running one can get stuck on an old answer.
 //  - Windows: reads the privacy "last used" registry entries Windows keeps for every app that uses the camera.
 //    An entry with a start time but a stop time of 0 means that app has the camera open right now.
-//    Some work PCs (managed Teams) never write that entry, so on Windows we also look for Teams'
-//    separate meeting/call window (see isTeamsCallTitle).
+//    That only catches calls with the camera on (and some work PCs never write it for Teams), so on
+//    Windows we also look for the meeting windows of Teams and Zoom, camera or not
+//    (see isTeamsCallTitle and isZoomMeetingWindow).
 const { execFile, spawn } = require('child_process');
 const path = require('path');
 const { EventEmitter } = require('events');
@@ -14,9 +15,10 @@ class CameraWatcher extends EventEmitter {
     super();
     this.app = app;
     this.inUse = false;
-    this.why = null; // 'camera' or 'teams'
+    this.why = null; // 'camera', 'teams' or 'zoom'
     this.camOn = false;
     this.teamsCall = false;
+    this.zoomCall = false;
     this.timer = null;
     this.ps = null;
   }
@@ -27,7 +29,7 @@ class CameraWatcher extends EventEmitter {
   }
 
   _update() {
-    const why = this.camOn ? 'camera' : this.teamsCall ? 'teams' : null;
+    const why = this.camOn ? 'camera' : this.teamsCall ? 'teams' : this.zoomCall ? 'zoom' : null;
     if (why !== this.why) {
       this.why = why;
       this.inUse = !!why;
@@ -91,12 +93,12 @@ class CameraWatcher extends EventEmitter {
     };
     poll();
     this.timer = setInterval(poll, 2000);
-    this._watchTeamsWindows();
+    this._watchMeetingWindows();
   }
 
-  // One long-lived PowerShell lists the titles of Teams' visible windows every 2s as a JSON array.
-  // Only the new Teams (ms-teams.exe, TeamsWebView windows) is covered.
-  _watchTeamsWindows() {
+  // One long-lived PowerShell lists the visible windows of Teams (new Teams, ms-teams.exe) and Zoom
+  // every 2s, as a JSON array of { app, cls, title }.
+  _watchMeetingWindows() {
     const script = TEAMS_WINDOWS_PS.replace('PARENT_PID', String(process.pid));
     const ps = spawn('powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
@@ -111,20 +113,21 @@ class CameraWatcher extends EventEmitter {
         const line = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
         if (!line.startsWith('[')) continue;
-        let titles;
-        try { titles = JSON.parse(line); } catch { continue; }
-        if (line !== last) { last = line; console.log('[homechat] Teams windows:', line); }
-        this.teamsCall = titles.some(isTeamsCallTitle);
+        let wins;
+        try { wins = JSON.parse(line); } catch { continue; }
+        if (line !== last) { last = line; console.log('[homechat] meeting app windows:', line); }
+        this.teamsCall = wins.some((w) => w.app === 'teams' && w.cls === 'TeamsWebView' && isTeamsCallTitle(w.title));
+        this.zoomCall = wins.some((w) => w.app === 'zoom' && isZoomMeetingWindow(w.cls, w.title));
         this._update();
       }
     });
-    ps.stderr.on('data', (d) => console.error('teams watcher:', d.toString().trim()));
+    ps.stderr.on('data', (d) => console.error('meeting window watcher:', d.toString().trim()));
     ps.on('exit', () => {
       if (this.ps !== ps) return;
       this.ps = null;
-      this.teamsCall = false;
+      this.teamsCall = this.zoomCall = false;
       this._update();
-      setTimeout(() => { if (!this.ps && this.timer) this._watchTeamsWindows(); }, 10000);
+      setTimeout(() => { if (!this.ps && this.timer) this._watchMeetingWindows(); }, 10000);
     });
   }
 }
@@ -140,6 +143,12 @@ function isTeamsCallTitle(title) {
   return !TEAMS_PAGES.test(parts[0]);
 }
 
+// Zoom on Windows shows a meeting in its own window, class ZPContentViewWndClass, titled "Zoom Meeting"
+// (or "Zoom Webinar"); the main Zoom window ("Zoom Workplace") has a different class and title.
+function isZoomMeetingWindow(cls, title) {
+  return cls === 'ZPContentViewWndClass' || /^zoom (meeting|webinar)\b/i.test(String(title).trim());
+}
+
 const TEAMS_WINDOWS_PS = `
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type @"
@@ -151,33 +160,38 @@ public static class HomeChatWin {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  public static string[] Titles(int[] pids) {
+  // Visible, titled windows of the given processes, as [class, title] pairs.
+  public static List<string[]> Windows(int[] pids) {
     var want = new HashSet<uint>();
     foreach (var p in pids) want.Add((uint)p);
-    var list = new List<string>();
+    var list = new List<string[]>();
     EnumWindows((h, l) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (want.Contains(pid) && IsWindowVisible(h)) {
         var c = new StringBuilder(256);
         GetClassName(h, c, 256);
         var sb = new StringBuilder(512);
-        if (c.ToString() == "TeamsWebView" && GetWindowText(h, sb, 512) > 0) list.Add(sb.ToString());
+        if (GetWindowText(h, sb, 512) > 0) list.Add(new string[] { c.ToString(), sb.ToString() });
       }
       return true;
     }, IntPtr.Zero);
-    return list.ToArray();
+    return list;
   }
 }
 "@
 while ($true) {
   if (-not (Get-Process -Id PARENT_PID)) { exit }
-  $ids = @(Get-Process -Name 'ms-teams' | ForEach-Object { $_.Id })
-  $titles = @()
-  if ($ids.Count -gt 0) { $titles = @([HomeChatWin]::Titles([int[]]$ids)) }
-  [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject $titles))
+  $out = @()
+  foreach ($app in @(@('teams', 'ms-teams'), @('zoom', 'Zoom'))) {
+    $ids = @(Get-Process -Name $app[1] | ForEach-Object { $_.Id })
+    if ($ids.Count -gt 0) {
+      foreach ($w in [HomeChatWin]::Windows([int[]]$ids)) { $out += [pscustomobject]@{ app = $app[0]; cls = $w[0]; title = $w[1] } }
+    }
+  }
+  [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($out)))
   [Console]::Out.Flush()
   Start-Sleep -Seconds 2
 }
 `;
 
-module.exports = { CameraWatcher, isTeamsCallTitle };
+module.exports = { CameraWatcher, isTeamsCallTitle, isZoomMeetingWindow };

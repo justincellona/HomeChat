@@ -65,4 +65,4 @@ To test two copies on one machine: `HOMECHAT_PROFILE=b HOMECHAT_PORT=47812 npm s
 
 How camera detection works:
 - **macOS:** `native/camwatch` asks CoreMediaIO whether any camera is running.
-- **Windows:** reads the registry entries behind Windows' "app is using your camera" privacy indicator. Some work PCs never record Teams there, so Teams' separate meeting/call window (any Teams window not named after a page like Chat or Calendar) also counts as busy.
+- **Windows:** reads the registry entries behind Windows' "app is using your camera" privacy indicator. That only catches calls with the camera on (and some work PCs never record Teams there), so the meeting windows of Teams and Zoom also count as busy, camera or not: Teams' separate meeting/call window (any Teams window not named after a page like Chat or Calendar) and Zoom's "Zoom Meeting" window.
